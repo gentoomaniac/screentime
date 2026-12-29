@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -51,7 +52,7 @@ func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fing
 		bcryptSlots: make(chan struct{}, maxParallelBcrypt),
 		pages:       map[string]*template.Template{},
 	}
-	for _, name := range []string{"login", "setup", "overview", "child"} {
+	for _, name := range []string{"login", "setup", "overview", "child", "computers", "computer_added"} {
 		w.pages[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return w
@@ -68,6 +69,11 @@ func (w *Web) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /children/{id}", w.authenticated(w.editChild))
 	mux.HandleFunc("POST /children/{id}/extra-minutes", w.authenticated(w.addMinutes))
 	mux.HandleFunc("POST /children/{id}/command", w.authenticated(w.commandChild))
+	mux.HandleFunc("GET /computers", w.authenticated(w.computers))
+	mux.HandleFunc("POST /computers", w.authenticated(w.addComputer))
+	mux.HandleFunc("POST /computers/{id}/logins", w.authenticated(w.linkLogin))
+	mux.HandleFunc("POST /computers/{id}/remove", w.authenticated(w.removeComputer))
+	mux.HandleFunc("POST /logins/{id}/unlink", w.authenticated(w.unlinkLogin))
 }
 
 // page is what every template gets; a page's own data embeds it.
@@ -91,6 +97,16 @@ func (w *Web) render(rw http.ResponseWriter, status int, name string, data any) 
 	rw.Header().Set("Cache-Control", "no-store")
 	rw.WriteHeader(status)
 	_, _ = body.WriteTo(rw)
+}
+
+// pathID reads the {id} of the path and answers 404 itself if it is no number.
+func pathID(rw http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(rw, r)
+		return 0, false
+	}
+	return id, true
 }
 
 // fail answers a request that failed: 404 if something it names does not exist, else 500.

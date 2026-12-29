@@ -97,10 +97,7 @@ func (w *Web) childOverviews(tx *store.Tx) ([]childOverview, error) {
 				On:        now.Sub(login.LastSeen) <= loginIsOnWithin,
 				IsAdmin:   login.IsAdmin,
 				OwnBudget: login.OwnBudget != nil,
-				LastSeen:  "never",
-			}
-			if !login.LastSeen.IsZero() {
-				item.LastSeen = login.LastSeen.In(w.location).Format("Mon 15:04")
+				LastSeen:  w.formatSeen(login.LastSeen),
 			}
 			if item.OwnBudget {
 				ownInput, ownStatus, err := budgetStatus(tx, child, login, w.location, now)

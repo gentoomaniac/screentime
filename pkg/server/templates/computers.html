@@ -1,0 +1,48 @@
+{{define "content"}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+{{range .Computers}}
+<section>
+<h2>{{.Name}}</h2>
+{{if .Logins}}
+<table>
+{{range .Logins}}
+<tr>
+<td>uid {{.UID}}: {{.Child}}<br>{{.Budget}}
+{{if .IsAdmin}}<br><span class="warning">Has admin rights: can get around the limits</span>{{end}}
+<br>last seen {{.LastSeen}}</td>
+<td><form method="post" action="/logins/{{.ID}}/unlink" onsubmit="return confirm('Unlink this login? Its used minutes are forgotten.')">{{template "csrf" $}}<button>Unlink</button></form></td>
+</tr>
+{{end}}
+</table>
+{{else}}<p>No logins linked yet.</p>{{end}}
+
+<form method="post" action="/computers/{{.ID}}/logins">
+{{template "csrf" $}}
+<label for="uid-{{.ID}}">Link a login: uid on this computer</label>
+<input id="uid-{{.ID}}" type="number" name="uid" min="0" placeholder="1000">
+<label for="child-{{.ID}}">Child</label>
+<select id="child-{{.ID}}" name="child">{{range $.Children}}<option>{{.}}</option>{{end}}</select>
+<label for="own-{{.ID}}">Own budget, minutes a day (empty: shared budget of the child)</label>
+<input id="own-{{.ID}}" type="number" name="own-budget" min="0" max="1440">
+<p><button>Link login</button></p>
+</form>
+
+<form method="post" action="/computers/{{.ID}}/remove" onsubmit="return confirm('Remove this computer and its logins? Its client stops working.')">
+{{template "csrf" $}}
+<button>Remove computer</button>
+</form>
+</section>
+{{else}}
+<p>No computers yet.</p>
+{{end}}
+
+<section>
+<h2>Add a computer</h2>
+<form method="post" action="/computers">
+{{template "csrf" .}}
+<label for="name">Name</label>
+<input id="name" type="text" name="name">
+<p><button>Add computer</button></p>
+</form>
+</section>
+{{end}}

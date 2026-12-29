@@ -142,16 +142,6 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 	return form, problems
 }
 
-// childIDOf reads the child's ID from the path and answers 404 itself if it is no number.
-func childIDOf(rw http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.NotFound(rw, r)
-		return 0, false
-	}
-	return id, true
-}
-
 func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childPage, error) {
 	_, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, w.now())
 	if err != nil {
@@ -168,7 +158,7 @@ func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childP
 }
 
 func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
-	id, ok := childIDOf(rw, r)
+	id, ok := pathID(rw, r)
 	if !ok {
 		return
 	}
@@ -193,7 +183,7 @@ func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 // have stored anything; the child page is shown again with them, and with the form as change left
 // it in data.
 func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf string, change func(tx *store.Tx, child *store.Child, data *childPage) (problems []string, err error)) {
-	id, ok := childIDOf(rw, r)
+	id, ok := pathID(rw, r)
 	if !ok {
 		return
 	}
