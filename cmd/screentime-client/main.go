@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"log/syslog"
 	"maps"
 	"os"
 	"os/signal"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/alecthomas/kong"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
 	"github.com/gentoomaniac/screentime/pkg/cli"
@@ -38,6 +41,7 @@ var commands struct {
 
 	Run      runCmd      `cmd:"" help:"Watch sessions and count the time until stopped."`
 	Status   statusCmd   `cmd:"" help:"Print the counted time and the status per user from the state file."`
+	Check    checkCmd    `cmd:"" help:"Ask whether a user may log in; exit 0 allows, 1 denies. For pam_exec, see docs/pam.md."`
 	Sessions sessionsCmd `cmd:"" hidden:"" help:"List the logind sessions, to check the adapter."`
 	Notify   notifyCmd   `cmd:"" hidden:"" help:"Show a desktop notification; run by the service as the user."`
 }
@@ -154,6 +158,71 @@ func (cmd *statusCmd) Run() error {
 		}
 	}
 	return nil
+}
+
+type checkCmd struct {
+	stateFileFlag
+	User    string `arg:"" optional:"" env:"PAM_USER" help:"Account to check; pam_exec sets PAM_USER."`
+	Socket  string `default:"/run/screentime/check.sock" help:"Where the running client answers."`
+	Service string `env:"PAM_SERVICE" hidden:"" help:"The PAM service asking, for the log only."`
+}
+
+// checkDeadline bounds the whole check, user lookup and logging included: either can hang (an
+// unreachable directory service, a stuck syslog), and a hung check must not hold up a login.
+const checkDeadline = 5 * time.Second
+
+func (cmd *checkCmd) Run() error {
+	if !cmd.check(os.Stderr, checkDeadline) {
+		os.Exit(1)
+	}
+	return nil
+}
+
+var (
+	// dialSyslog and lookupUID are replaced in tests.
+	dialSyslog = func(tag string) (zerolog.SyslogWriter, error) {
+		return syslog.New(syslog.LOG_AUTH|syslog.LOG_INFO, tag)
+	}
+	lookupUID = client.SystemUIDLookup
+
+	// checks is the work left behind by checks that ran past their deadline, for tests to wait on.
+	checks sync.WaitGroup
+)
+
+// check tells whether the login is allowed, and writes the reason of a denial to stderr. If it
+// takes longer than deadline it allows at once, without logging (which may be what hangs): the
+// work is left to finish or hang on its own, and the process exits.
+func (cmd *checkCmd) check(stderr io.Writer, deadline time.Duration) bool {
+	allowed := make(chan bool, 1)
+	checks.Go(func() { allowed <- cmd.decide(stderr) })
+	select {
+	case verdict := <-allowed:
+		return verdict
+	case <-time.After(deadline):
+		return true
+	}
+}
+
+// decide is check without the deadline. When asked by PAM (PAM_SERVICE is set) the denial is the
+// only thing it writes to stderr: pam_exec with "stdout" shows the command's stderr at the login
+// prompt, so the log goes to syslog instead, and stays on stderr only if syslog can't be reached.
+func (cmd *checkCmd) decide(stderr io.Writer) bool {
+	if cmd.Service != "" {
+		if syslogWriter, err := dialSyslog("screentime-check"); err != nil {
+			log.Error().Err(err).Msg("syslog unreachable, logging to stderr")
+		} else {
+			log.Logger = zerolog.New(zerolog.SyslogLevelWriter(syslogWriter)).With().Timestamp().Logger()
+			zerolog.SetGlobalLevel(min(zerolog.GlobalLevel(), zerolog.InfoLevel))
+		}
+	}
+	loginCheck := client.NewLoginCheck(cmd.Socket, cmd.StateFile)
+	loginCheck.Lookup = lookupUID
+	verdict := loginCheck.Check(context.Background(), cmd.User)
+	log.Info().Str("user", cmd.User).Str("service", cmd.Service).Bool("allowed", verdict.Allowed).Str("reason", verdict.Reason).Msg("login check")
+	if !verdict.Allowed {
+		fmt.Fprintln(stderr, verdict.Message())
+	}
+	return verdict.Allowed
 }
 
 type sessionsCmd struct{}

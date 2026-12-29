@@ -173,3 +173,26 @@ Decided with the user on 2026-12-29 (T9); how to set it up is in [docs/pam.md](.
   is denied; unmanaged, unknown user names and a status that can't be worked out (logged) are
   allowed, as the check must never lock out the parents too. Grants and extra minutes count at
   once, since Status has them.
+- **CLI:** `screentime-client check [user]` (`--socket`, `--state-file`; the user from `PAM_USER`,
+  and `PAM_SERVICE` for the log) asks the socket within 3 s and exits 0 (allow) or 1 (deny, the
+  reason on stderr). Without an answer (socket unreachable, an `error` answer, anything else,
+  timeout) it reads the state file and decides with the same `Status`: fail closed for a uid the
+  stored answer names as managed and out of time, open for all others, including a missing, empty,
+  corrupt or unreadable state file (logged; a non-root caller can't read it, so it always allows
+  there). With no user at all it allows and logs an error, so a broken PAM line locks nobody out.
+  The whole check, syslog setup and logging included, has a deadline of 5 s (a user lookup can hang
+  on an unreachable directory service, syslog can block); on expiry it allows at once and exits 0
+  without logging, as the log may be what hangs. When asked by PAM (`PAM_SERVICE` set) the log
+  goes to syslog (tag `screentime-check`), stderr only if syslog can't be reached, because
+  `pam_exec` with `stdout` shows stderr at the login prompt: the denial is the only line there.
+- **PAM phase:** `pam_exec` runs as root for `sddm`, `login` and `sshd`, in the account stack. KDE's
+  lock screen (kscreenlocker 6.7.5, checked in its source) runs only `pam_authenticate` and
+  `pam_setcred`, no account phase, so its hook goes in the auth stack of `kde` (and
+  `kde-fingerprint`, `kde-smartcard`), where `pam_exec` runs as the child and asks about itself.
+  With the client down it allows; the enforcer's re-locking (above) covers that.
+- **The `screentime` group guards every PAM line:** `pam_exec` fails the same way for a denial and
+  for a missing or broken binary, so the check can't tell root from a child by itself. Each check
+  line therefore comes behind a `pam_succeed_if.so user notingroup screentime` that skips it for
+  everybody not in the group. The parent adds the children's accounts to the group as a setup step
+  (T10's install doc); root and every other account never run the check, so a broken installation
+  can only affect the children.
