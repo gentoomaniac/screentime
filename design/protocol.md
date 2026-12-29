@@ -18,6 +18,8 @@ Each poll carries the computer's token and, per login on that computer:
 - the budget day it reports for, as a string "YYYY-MM-DD";
 - the **total** minutes used on that budget day (not a delta), so a lost or repeated report
   changes nothing and after an outage the client just sends its latest totals;
+- the minutes of that use that came while the login was not allowed to be used (also a total),
+  so the parent can see a child who keeps using a computer after the time is up;
 - whether the account has admin rights on the computer (`sudo -l -U <user>`).
 
 The answer carries the child's whole rule set, so an offline client can work out any later day

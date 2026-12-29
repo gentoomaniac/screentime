@@ -39,6 +39,12 @@ message LoginReport {
 
   // Whether the account has admin rights on the computer (sudo).
   bool is_admin = 4;
+
+  // Minutes of that use that came while the login was not allowed to be used
+  // (out of time, in a denied window, ...), so a child who keeps using the
+  // computer after it should be locked shows up. Whole minutes of the total,
+  // like used_minutes. Zero if none.
+  uint32 overtime_minutes = 5;
 }
 
 message PollResponse {

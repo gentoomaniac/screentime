@@ -81,7 +81,7 @@ func TestPoll(t *testing.T) {
 	client := newClient(t, stub)
 	request := connect.NewRequest(&screentimev1.PollRequest{
 		Logins: []*screentimev1.LoginReport{
-			{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 18, IsAdmin: true},
+			{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 18, OvertimeMinutes: 3, IsAdmin: true},
 		},
 	})
 	request.Header().Set("Authorization", "Bearer "+token)

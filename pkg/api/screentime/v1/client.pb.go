@@ -134,9 +134,14 @@ type LoginReport struct {
 	// budget_day, so far.
 	UsedMinutes uint32 `protobuf:"varint,3,opt,name=used_minutes,json=usedMinutes,proto3" json:"used_minutes,omitempty"`
 	// Whether the account has admin rights on the computer (sudo).
-	IsAdmin       bool `protobuf:"varint,4,opt,name=is_admin,json=isAdmin,proto3" json:"is_admin,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	IsAdmin bool `protobuf:"varint,4,opt,name=is_admin,json=isAdmin,proto3" json:"is_admin,omitempty"`
+	// Minutes of that use that came while the login was not allowed to be used
+	// (out of time, in a denied window, ...), so a child who keeps using the
+	// computer after it should be locked shows up. Whole minutes of the total,
+	// like used_minutes. Zero if none.
+	OvertimeMinutes uint32 `protobuf:"varint,5,opt,name=overtime_minutes,json=overtimeMinutes,proto3" json:"overtime_minutes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *LoginReport) Reset() {
@@ -195,6 +200,13 @@ func (x *LoginReport) GetIsAdmin() bool {
 		return x.IsAdmin
 	}
 	return false
+}
+
+func (x *LoginReport) GetOvertimeMinutes() uint32 {
+	if x != nil {
+		return x.OvertimeMinutes
+	}
+	return 0
 }
 
 type PollResponse struct {
@@ -542,13 +554,14 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\n" +
 	"\x1ascreentime/v1/client.proto\x12\rscreentime.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"A\n" +
 	"\vPollRequest\x122\n" +
-	"\x06logins\x18\x01 \x03(\v2\x1a.screentime.v1.LoginReportR\x06logins\"|\n" +
+	"\x06logins\x18\x01 \x03(\v2\x1a.screentime.v1.LoginReportR\x06logins\"\xa7\x01\n" +
 	"\vLoginReport\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\rR\x03uid\x12\x1d\n" +
 	"\n" +
 	"budget_day\x18\x02 \x01(\tR\tbudgetDay\x12!\n" +
 	"\fused_minutes\x18\x03 \x01(\rR\vusedMinutes\x12\x19\n" +
-	"\bis_admin\x18\x04 \x01(\bR\aisAdmin\"\x91\x02\n" +
+	"\bis_admin\x18\x04 \x01(\bR\aisAdmin\x12)\n" +
+	"\x10overtime_minutes\x18\x05 \x01(\rR\x0fovertimeMinutes\"\x91\x02\n" +
 	"\fPollResponse\x12\x1b\n" +
 	"\ttime_zone\x18\x02 \x01(\tR\btimeZone\x12;\n" +
 	"\vserver_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
