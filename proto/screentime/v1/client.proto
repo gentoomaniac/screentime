@@ -1,0 +1,128 @@
+syntax = "proto3";
+
+// Protocol between the screentime client (one per computer) and the server.
+package screentime.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gentoomaniac/screentime/pkg/api/screentime/v1;screentimev1";
+
+// ClientService is what a computer's client calls on the server.
+//
+// Only clients connect; the server never calls a computer. The computer is
+// identified by its token, sent in every request as the HTTP header
+// "Authorization: Bearer <token>". The token is not part of any message.
+service ClientService {
+  // Poll reports the usage of the computer's logins and returns the current
+  // rules and state. The client calls it every 30 seconds.
+  rpc Poll(PollRequest) returns (PollResponse);
+}
+
+message PollRequest {
+  // One report per login on the computer.
+  repeated LoginReport logins = 1;
+}
+
+// LoginReport is what the client knows about one login. It carries totals, not
+// deltas, so a repeated or lost report changes nothing.
+message LoginReport {
+  // Numeric user id of the login on the computer.
+  uint32 uid = 1;
+
+  // Budget day the report is for, "YYYY-MM-DD". A budget day runs from the
+  // child's reset time to the next one, in the server's time zone.
+  string budget_day = 2;
+
+  // Total minutes of unlocked use of this login on this computer on
+  // budget_day, so far.
+  uint32 used_minutes = 3;
+
+  // Whether the account has admin rights on the computer (sudo).
+  bool is_admin = 4;
+}
+
+message PollResponse {
+  // The current budget day, "YYYY-MM-DD", in the server's time zone.
+  string budget_day = 1;
+
+  // IANA name of the server's time zone, e.g. "Europe/Berlin". All times in
+  // this answer are in this time zone.
+  string time_zone = 2;
+
+  // The server's clock when it made this answer, so a client can tell how far
+  // its own clock is off.
+  google.protobuf.Timestamp server_time = 3;
+
+  // State per login, by uid. A login that is not linked to a child is absent;
+  // the client treats a missing uid as unknown and applies no limits.
+  map<uint32, LoginState> logins = 4;
+}
+
+// LoginState is the child's whole rule set plus the current state of its
+// budget, so a client that is offline can work out any later day itself.
+//
+// Offline, the client counts down from minutes_left until the budget day rolls
+// over. After that it uses the full budget of the new day's weekday, since it
+// cannot know what other computers used.
+//
+// Weekday lists always have 7 entries, indexed like Go's time.Weekday:
+// 0 is Sunday, 1 is Monday, up to 6 for Saturday.
+message LoginState {
+  // When a budget day starts, in minutes after midnight (0 to 1439), in the
+  // server's time zone. 0 means at midnight.
+  uint32 reset_minute = 1;
+
+  // Budget in minutes per weekday, the shared or the login's own budget. A
+  // budget day takes the budget of the weekday it starts on: with a reset at
+  // 04:00, Sunday 01:00 still uses Saturday's budget.
+  repeated uint32 budget_minutes = 2;
+
+  // Allowed and denied windows per weekday. Windows are clock times, so they
+  // follow the calendar weekday in the server's time zone, not the budget day:
+  // Sunday 01:00 uses Sunday's windows.
+  repeated DayWindows windows = 3;
+
+  // Minutes of budget left on the current budget day, as of this answer
+  // (server_time), extra minutes included. Zero means used up.
+  uint32 minutes_left = 4;
+
+  // Minutes left at which to warn the user, e.g. 10 and 2.
+  repeated uint32 warning_minutes = 5;
+
+  // Minutes between locking the session and logging it out.
+  uint32 grace_minutes = 6;
+
+  // Commands waiting for this login. The server clears a command once it has
+  // handed it out: if the answer is lost, so is the command, and the parent
+  // sends it again. So a "log out now" never repeats after the user logs back
+  // in. There are no command ids.
+  repeated Command pending_commands = 7;
+}
+
+// DayWindows are the time windows of one weekday.
+message DayWindows {
+  // Allowed windows. Empty means open all day.
+  repeated TimeWindow allowed = 1;
+
+  // Denied windows. Deny always wins over allowed.
+  repeated TimeWindow denied = 2;
+}
+
+// TimeWindow is a clock time range on one day, in the server's time zone. It
+// does not cross midnight: use 22:00-24:00 and 00:00-01:00.
+message TimeWindow {
+  // Start, in minutes since midnight (0 to 1439), inclusive.
+  uint32 start_minute = 1;
+
+  // End, in minutes since midnight (1 to 1440), exclusive.
+  uint32 end_minute = 2;
+}
+
+// Command is an action the parent asked for.
+enum Command {
+  COMMAND_UNSPECIFIED = 0;
+  // Lock the session now.
+  COMMAND_LOCK_NOW = 1;
+  // Log the user out now.
+  COMMAND_LOG_OUT_NOW = 2;
+}

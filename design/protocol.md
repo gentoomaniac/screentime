@@ -15,20 +15,42 @@ Only clients connect; the server never calls a computer. A client polls every 30
 
 Each poll carries the computer's token and, per login on that computer:
 
-- the budget day it reports for;
+- the budget day it reports for, as a string "YYYY-MM-DD";
 - the **total** minutes used on that budget day (not a delta), so a lost or repeated report
   changes nothing and after an outage the client just sends its latest totals;
 - whether the account has admin rights on the computer (`sudo -l -U <user>`).
 
-The answer is the current overall state, per login:
+The answer carries the child's whole rule set, so an offline client can work out any later day
+itself with the same rules engine. Per login, by uid:
 
-- minutes left (shared or own budget, extra minutes included);
-- today's allowed and denied windows;
+- the reset time (minutes after midnight);
+- the budget per weekday (7 values, in minutes; the shared or the login's own budget); a budget
+  day takes the budget of the weekday it starts on;
+- the allowed and denied windows per calendar weekday (7 entries, not by budget day), as minutes
+  since midnight in the server's time zone (start inclusive, end exclusive, none crossing
+  midnight); an empty allowed list means open all day;
+- the minutes left on the current budget day as of this answer (extra minutes included);
 - the warning times and grace period;
 - pending commands: lock now, log out now.
+
+Weekdays are indexed like Go's `time.Weekday`: 0 is Sunday. At top level the answer names the
+budget day, the server's IANA time zone and the server's time.
+
+Logins that are not linked to a child are absent from the answer; the client treats a missing uid
+as unknown and applies no limits. Pending commands are an enum with an `UNSPECIFIED` zero value.
+The server clears a command once it has handed it out. If the answer is lost, the command is
+lost and the parent sends it again; so a "log out now" never repeats after the child logs back in.
+There are no command ids.
+
+The computer's token travels in an `Authorization: Bearer <token>` header, not in the message.
+
+The definition is `proto/screentime/v1/client.proto`; `go generate ./pkg/api` regenerates the Go
+code (system `protoc`, plugins pinned in `go.mod`).
 
 ## Offline
 
 While the server can't be reached, the client is in charge: it counts down from the last minutes
-left it received and applies the last rules it has. Once back online it reports its totals and
+left it received until the budget day rolls over, and applies the last rules it has. After the
+rollover it uses the full budget of the new day's weekday, since it can't know what other
+computers used. Once back online it reports its totals and
 takes the server's answer.
