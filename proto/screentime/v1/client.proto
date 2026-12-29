@@ -113,6 +113,12 @@ message LoginState {
   // the budget doesn't apply during the grant either, and the client doesn't
   // count that time. Meaningless without grant_until.
   bool grant_counts = 10;
+
+  // Whether desktop sessions are logged out once the grace period has run
+  // out. If not, they are only locked, and locked again as long as no time is
+  // left. Sessions that can't be locked (text console, SSH) are always logged
+  // out after the grace period.
+  bool logout_after_grace = 11;
 }
 
 // DayWindows are the time windows of one weekday.

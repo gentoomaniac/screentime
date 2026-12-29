@@ -308,9 +308,14 @@ type LoginState struct {
 	// Whether the time used during the grant counts toward the budget. If not,
 	// the budget doesn't apply during the grant either, and the client doesn't
 	// count that time. Meaningless without grant_until.
-	GrantCounts   bool `protobuf:"varint,10,opt,name=grant_counts,json=grantCounts,proto3" json:"grant_counts,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	GrantCounts bool `protobuf:"varint,10,opt,name=grant_counts,json=grantCounts,proto3" json:"grant_counts,omitempty"`
+	// Whether desktop sessions are logged out once the grace period has run
+	// out. If not, they are only locked, and locked again as long as no time is
+	// left. Sessions that can't be locked (text console, SSH) are always logged
+	// out after the grace period.
+	LogoutAfterGrace bool `protobuf:"varint,11,opt,name=logout_after_grace,json=logoutAfterGrace,proto3" json:"logout_after_grace,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *LoginState) Reset() {
@@ -409,6 +414,13 @@ func (x *LoginState) GetGrantUntil() *timestamppb.Timestamp {
 func (x *LoginState) GetGrantCounts() bool {
 	if x != nil {
 		return x.GrantCounts
+	}
+	return false
+}
+
+func (x *LoginState) GetLogoutAfterGrace() bool {
+	if x != nil {
+		return x.LogoutAfterGrace
 	}
 	return false
 }
@@ -545,7 +557,7 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\vLoginsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\rR\x03key\x12/\n" +
 	"\x05value\x18\x02 \x01(\v2\x19.screentime.v1.LoginStateR\x05value:\x028\x01J\x04\b\x01\x10\x02R\n" +
-	"budget_day\"\xbe\x03\n" +
+	"budget_day\"\xec\x03\n" +
 	"\n" +
 	"LoginState\x12!\n" +
 	"\freset_minute\x18\x01 \x01(\rR\vresetMinute\x12%\n" +
@@ -560,7 +572,8 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\vgrant_until\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"grantUntil\x12!\n" +
 	"\fgrant_counts\x18\n" +
-	" \x01(\bR\vgrantCounts\"t\n" +
+	" \x01(\bR\vgrantCounts\x12,\n" +
+	"\x12logout_after_grace\x18\v \x01(\bR\x10logoutAfterGrace\"t\n" +
 	"\n" +
 	"DayWindows\x123\n" +
 	"\aallowed\x18\x01 \x03(\v2\x19.screentime.v1.TimeWindowR\aallowed\x121\n" +

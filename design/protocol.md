@@ -31,7 +31,8 @@ itself with the same rules engine. Per login, by uid:
   midnight); an empty allowed list means open all day;
 - the current budget day, "YYYY-MM-DD" (each child has its own reset time);
 - the minutes left on the current budget day as of this answer (extra minutes included);
-- the warning times and grace period;
+- the warning times and grace period, and whether desktop sessions are logged out after it
+  (otherwise they are only locked; text and SSH sessions always are);
 - the active grant, if any: when it ends and whether its time counts toward the budget (see
   `design/rules.md`, Grants); the client keeps it, so a grant works offline until its end;
 - pending commands: lock now, log out now.
