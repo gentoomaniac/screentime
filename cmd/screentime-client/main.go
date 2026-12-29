@@ -49,7 +49,8 @@ type stateFileFlag struct {
 type runCmd struct {
 	stateFileFlag
 	Config string        `default:"/etc/screentime/client.toml" help:"Server address and token; without it nothing is polled."`
-	Tick   time.Duration `default:"5s" help:"How often the time passed is counted."`
+	Tick   time.Duration `default:"5s" help:"How often the time passed is counted and the limits are enforced."`
+	DryRun bool          `help:"Log what would be locked, logged out or notified instead of doing it."`
 }
 
 func (cmd *runCmd) Run() error {
@@ -64,15 +65,27 @@ func (cmd *runCmd) Run() error {
 	if err != nil {
 		return err
 	}
-	counter := client.NewCounter(logind, client.SystemClock(), state, cmd.Tick)
+	clock := client.SystemClock()
+	counter := client.NewCounter(logind, clock, state, cmd.Tick)
 
-	var polling sync.WaitGroup
-	if poller := cmd.poller(counter); poller != nil {
-		polling.Go(func() { poller.Run(ctx) })
+	var actions client.Actions = client.DryRun{}
+	if !cmd.DryRun {
+		if actions, err = client.NewSystemActions(logind); err != nil {
+			return err
+		}
 	}
+
+	var background sync.WaitGroup
+	var takeCommands func() []client.PendingCommand
+	if poller := cmd.poller(counter); poller != nil {
+		takeCommands = poller.TakeCommands
+		background.Go(func() { poller.Run(ctx) })
+	}
+	enforcer := client.NewEnforcer(logind, counter, takeCommands, actions, clock, cmd.Tick)
+	background.Go(func() { enforcer.Run(ctx) })
 	err = counter.Run(ctx, cmd.StateFile)
-	stop() // Run may return early; the poller must not outlive it
-	polling.Wait()
+	stop() // Run may return early; the poller and the enforcer must not outlive it
+	background.Wait()
 	return err
 }
 

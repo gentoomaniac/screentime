@@ -84,3 +84,46 @@ Decided with the user on 2026-12-29 (T7).
   minutes, as the server counts), never more than the answer gave; windows and the next change come
   from `rules.Evaluate`. After the budget day rolled over, `rules.Evaluate` runs with the stored
   rules and the local usage of the new day, which gives that weekday's full budget.
+
+## Enforcement
+
+Decided with the user on 2026-12-29 (T8).
+
+- **Loop:** every tick (5 s), for each uid that has a session of class `user` and is managed,
+  take `State.Status(uid, now)`. Unmanaged uids are never touched. If logind can't be read the
+  tick is skipped (logged as an error); commands stay queued.
+- **Warnings:** at each of the answer's warning minutes (default 10 and 2) once per uid and budget
+  day, when the minutes left, or the minutes until a window closes, fall to or below it. If
+  several thresholds are passed at once, only the lowest is sent. "10 minutes of screen time left"
+  or "Screen time ends at 17:00" (a window closing is found by asking the status at the next
+  change). Sent thresholds are kept in memory: after a restart a warning may come again.
+- **Out of time or outside a window:** on the first tick, all seat sessions of the uid that are
+  not locked are locked (`LockSession`) and the uid gets a notice that says when it is logged out.
+  Sessions without a seat (SSH) can't be locked and only get the message. The time is remembered
+  (monotonic, in memory). A seat session unlocked while the uid is still not allowed is locked
+  again on the next tick; on a desktop that does not set `LockedHint` the lock is therefore
+  requested again every tick. Once the grace minutes have passed and the uid is still not
+  allowed, all its sessions are terminated. If time comes back first (extra minutes, a window
+  opens), nothing more happens and the mark is cleared; running out again starts a new grace
+  period.
+- **The grace period is per uid and budget day, not per login:** the mark stays while the uid is
+  not allowed, with sessions or without. Logging out and in again does not renew it, and a login
+  after it has run out is locked, told and logged out at once. The mark goes when the uid is
+  allowed again, becomes unmanaged, or a new budget day starts. Every new session of a uid out of
+  time gets its own notice, once. A restart of the client starts the grace period again.
+- **Commands:** only for managed uids (others are ignored, logged at debug). "lock now" locks the
+  seat sessions once (the child may unlock if time is left: it is a lock, not a limit); "log out
+  now" terminates all the uid's sessions at once.
+- **Notifications:** a graphical session (x11, wayland, mir) gets one desktop notification per
+  uid, urgency critical for the out-of-time notice. The root service runs
+  `runuser -u <name> -- <own binary> notify --title=... --body=...` with a minimal environment and
+  `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus`; the hidden `notify` subcommand calls
+  `org.freedesktop.Notifications.Notify` on that bus. Timeout 5 s, enforced by killing the whole
+  process group of `runuser` (its child outlives a kill of `runuser` alone); a failure is logged
+  as a warning and never stops enforcement. Other sessions with a TTY (text console, SSH pty) get a
+  `wall`-style line written to the device, opened write-only with `O_NOCTTY|O_NONBLOCK` and a 1 s write deadline (a terminal that does
+  not take it is given up on, logged at debug), and only
+  if the path is a character device under `/dev/tty*` or `/dev/pts/*`. An SSH session without a
+  pty can't be reached.
+- **Dry run:** `screentime-client run --dry-run` logs every action at info level instead of
+  doing it.
