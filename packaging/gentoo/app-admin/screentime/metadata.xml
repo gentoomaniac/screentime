@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>marco@siebecke.se</email>
+		<name>Marco Siebecke</name>
+	</maintainer>
+	<longdescription>
+		Screen time limits for children's Linux accounts, with a budget shared across
+		all computers of a household and a web page for the parents. The server runs on
+		one machine, the client on every computer and checks logins through PAM.
+	</longdescription>
+	<upstream>
+		<remote-id type="github">gentoomaniac/screentime</remote-id>
+	</upstream>
+</pkgmetadata>

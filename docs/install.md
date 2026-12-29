@@ -14,7 +14,7 @@ The server runs on one always-on machine, the client on every computer with a ma
 1. Install the package and start the server: `systemctl enable --now screentime-server`.
    It listens on `:8443` with HTTPS and makes a self-signed certificate on first start. Options
    (`SCREENTIME_LISTEN`, `SCREENTIME_TIME_ZONE`, ...) go into `/etc/screentime/server.env`, see
-   `/usr/share/doc/screentime/examples/server.env`; restart after a change.
+   `examples/server.env` in the package's documentation directory (`/usr/share/doc/screentime`, on Gentoo `screentime-<version>`); restart after a change.
 2. The admin commands open the database, which belongs to the service's user, so run them as
    that user (the service may keep running):
 
@@ -50,7 +50,7 @@ forward the port to the internet as it is.
 
 1. Install the package. The service waits for its config: nothing is polled and nobody
    is limited until it exists.
-2. Write `/etc/screentime/client.toml` from `/usr/share/doc/screentime/examples/client.toml`:
+2. Write `/etc/screentime/client.toml` from `examples/client.toml` there:
    the server's URL, the token and the fingerprint of `add-computer`. Mode `0600`, owner root
    (the client warns about a file others can read).
 3. `systemctl enable --now screentime-client`, then `screentime-client status` and
