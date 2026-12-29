@@ -3,15 +3,19 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"os/signal"
 	"slices"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/alecthomas/kong"
+	"github.com/rs/zerolog/log"
 
 	"github.com/gentoomaniac/screentime/pkg/cli"
 	"github.com/gentoomaniac/screentime/pkg/client"
@@ -33,7 +37,7 @@ var commands struct {
 	Version cli.VersionFlag `short:"V" help:"Display version."`
 
 	Run      runCmd      `cmd:"" help:"Watch sessions and count the time until stopped."`
-	Status   statusCmd   `cmd:"" help:"Print the counted time from the state file."`
+	Status   statusCmd   `cmd:"" help:"Print the counted time and the status per user from the state file."`
 	Sessions sessionsCmd `cmd:"" hidden:"" help:"List the logind sessions, to check the adapter."`
 }
 
@@ -43,7 +47,8 @@ type stateFileFlag struct {
 
 type runCmd struct {
 	stateFileFlag
-	Tick time.Duration `default:"5s" help:"How often the time passed is counted."`
+	Config string        `default:"/etc/screentime/client.toml" help:"Server address and token; without it nothing is polled."`
+	Tick   time.Duration `default:"5s" help:"How often the time passed is counted."`
 }
 
 func (cmd *runCmd) Run() error {
@@ -58,7 +63,36 @@ func (cmd *runCmd) Run() error {
 	if err != nil {
 		return err
 	}
-	return client.NewCounter(logind, client.SystemClock(), state, cmd.Tick).Run(ctx, cmd.StateFile)
+	counter := client.NewCounter(logind, client.SystemClock(), state, cmd.Tick)
+
+	var polling sync.WaitGroup
+	if poller := cmd.poller(counter); poller != nil {
+		polling.Go(func() { poller.Run(ctx) })
+	}
+	err = counter.Run(ctx, cmd.StateFile)
+	stop() // Run may return early; the poller must not outlive it
+	polling.Wait()
+	return err
+}
+
+// poller returns nil if there is no usable config. Counting goes on without it, from the local
+// state alone, so a broken config is logged, not fatal.
+func (cmd *runCmd) poller(counter *client.Counter) *client.Poller {
+	config, err := client.LoadConfig(cmd.Config)
+	if errors.Is(err, fs.ErrNotExist) {
+		log.Warn().Str("config", cmd.Config).Msg("no config file, not polling the server")
+		return nil
+	}
+	if err != nil {
+		log.Error().Err(err).Msg("unusable config, not polling the server")
+		return nil
+	}
+	httpClient, err := config.HTTPClient()
+	if err != nil {
+		log.Error().Err(err).Msg("unusable config, not polling the server")
+		return nil
+	}
+	return client.NewPoller(config, httpClient, counter, client.NewSudoAdmins())
 }
 
 type statusCmd struct {
@@ -70,7 +104,19 @@ func (cmd *statusCmd) Run() error {
 	if err != nil {
 		return err
 	}
+	now := time.Now()
 	for _, uid := range slices.Sorted(maps.Keys(state.Users)) {
+		status, err := state.Status(uid, now)
+		switch {
+		case err != nil:
+			fmt.Printf("uid %d  status unknown: %v\n", uid, err)
+		case !status.Managed:
+			fmt.Printf("uid %d  unmanaged\n", uid)
+		case status.Allowed:
+			fmt.Printf("uid %d  managed, allowed, %d min left\n", uid, status.MinutesLeft)
+		default:
+			fmt.Printf("uid %d  managed, not allowed (%s), %d min left\n", uid, status.Reason, status.MinutesLeft)
+		}
 		used := state.Users[uid].UsedSeconds
 		for _, day := range slices.Sorted(maps.Keys(used)) {
 			fmt.Printf("uid %d  %s  %d min\n", uid, day, used[day]/60)

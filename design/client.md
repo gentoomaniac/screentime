@@ -15,8 +15,7 @@ A Go program running as a root systemd service on each computer.
 - **Login check:** a PAM hook (e.g. `pam_exec` calling the client binary) asks the running
   client over a local socket whether the user may log in. It works from local state, so logins
   are checked while the server is down. Gentoo and Arch PAM stacks differ; both get documented.
-- **Config:** server address, computer token, and the server certificate's fingerprint unless
-  the server has a certificate signed by a CA.
+- **Config:** see "Polling and the stored answer" below.
 
 ## Counting and local state
 
@@ -46,5 +45,42 @@ Decided with the user on 2026-12-29 (T6).
   nothing). A corrupt file is moved to `state.json.corrupt-<time>` by `run`, which then starts
   empty. The directory must be owned by the client's user and is narrowed to 0700.
 - **CLI:** `screentime-client run` watches and counts until SIGTERM or SIGINT; `status` prints
-  the state file as uid, budget day and minutes (seconds / 60, rounded down); it changes nothing
-  and reports a corrupt file as an error.
+  per uid whether it is managed, allowed and how many minutes are left, then the counted budget
+  days and minutes (seconds / 60, rounded down); it changes nothing and reports a corrupt file as
+  an error.
+
+## Polling and the stored answer
+
+Decided with the user on 2026-12-29 (T7).
+
+- **Config:** `/etc/screentime/client.toml` (`--config`), TOML: `server` (an `https://` URL, e.g.
+  `https://server:8443`; plain http is refused so the token never travels in clear, and redirects
+  are not followed), `token`, `fingerprint` (optional) and `poll_interval` (default 30s).
+  Unknown keys are an error. The file holds the token: root-owned 0600 or 0640; the client warns
+  if others can read it. No config file means `run` counts from local state only and logs that it
+  does not poll; an unusable one is logged as an error and treated the same, because counting
+  must not stop.
+- **TLS:** with a `fingerprint` (SHA-256 of the certificate's DER, hex with colons, as the server
+  prints it) the leaf certificate must match it, compared in constant time; then the chain and
+  name check are skipped, and only then. A wrong fingerprint is an error, never a fallback to the
+  system CAs. Without a fingerprint the system CAs decide.
+- **What is reported:** every poll (Connect, `Authorization: Bearer <token>`, 10 s timeout) sends,
+  for every uid with counted time and every budget day kept in the state (current and previous,
+  so a day's final total arrives after an offline rollover), the used minutes (seconds / 60,
+  rounded down) and the admin flag. The admin flag is `sudo -n -l -U <user>` run as root: true if
+  it lists commands the user may run, cached per uid for 5 minutes; a missing sudo, a timeout (5 s)
+  or an unknown account means false.
+- **The stored answer:** per uid the whole rule set (as plain Go types, not protobuf), warning and
+  grace minutes, minutes left, the budget day it is for, the server time, and the seconds the
+  client had counted on that budget day when it made the request (what the server's minutes left
+  are based on, not what came in during the call). The time zone goes into the
+  uid's rules slot, replacing the defaults. An answer that does not validate
+  (`rules.RuleSet.Validate`) is logged and the old one stays. A uid the answer lacks is
+  unmanaged (no limits) until an answer names it again; so is a uid never named. A failed poll
+  changes nothing and is logged as a warning only when an outage starts (debug while it goes on,
+  info on recovery). Pending commands are queued in memory for the enforcer, not saved.
+- **Offline status** (`State.Status`, also behind `status`): on the answer's budget day, minutes
+  left are the answer's minus the whole minutes used since (difference of the totals in whole
+  minutes, as the server counts), never more than the answer gave; windows and the next change come
+  from `rules.Evaluate`. After the budget day rolled over, `rules.Evaluate` runs with the stored
+  rules and the local usage of the new day, which gives that weekday's full budget.
