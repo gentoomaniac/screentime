@@ -60,6 +60,11 @@ var migrations = []string{`
 		login_id INTEGER NOT NULL REFERENCES logins(id),
 		command  INTEGER NOT NULL
 	);
+`, `
+	CREATE TABLE settings (
+		key   TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

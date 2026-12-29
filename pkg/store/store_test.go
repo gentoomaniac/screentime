@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
+
+	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
 )
 
 func tableNames(t *testing.T, s *Store) []string {
@@ -43,7 +46,7 @@ func TestOpenMigratesEmptyDatabase(t *testing.T) {
 	}
 	defer s.Close()
 
-	want := []string{"children", "commands", "computers", "extra_minutes", "logins", "usage"}
+	want := []string{"children", "commands", "computers", "extra_minutes", "logins", "settings", "usage"}
 	if got := tableNames(t, s); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
@@ -220,6 +223,113 @@ func TestFailedTransactionRollsBack(t *testing.T) {
 			t.Errorf("children after a failed transaction = %+v, want none", children)
 		}
 		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPasswordHashIsEmptyUntilSetAndReplaced(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		for _, step := range []struct{ set, want string }{{"", ""}, {"first", "first"}, {"second", "second"}} {
+			if step.set != "" {
+				if err := tx.SetPasswordHash(step.set); err != nil {
+					return err
+				}
+			}
+			if got, err := tx.PasswordHash(); err != nil || got != step.want {
+				t.Errorf("PasswordHash after setting %q = %q, %v; want %q", step.set, got, err, step.want)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChildByIDReportsNotFound(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		if _, err := tx.ChildByID(42); !errors.Is(err, ErrNotFound) {
+			t.Errorf("ChildByID(42) error = %v, want ErrNotFound", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUnlinkLoginAndRemoveComputerDeleteTheirRows(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		anna, err := tx.AddChild("Anna")
+		if err != nil {
+			return err
+		}
+		desk, _, err := tx.AddComputer("desk")
+		if err != nil {
+			return err
+		}
+		lap, _, err := tx.AddComputer("lap")
+		if err != nil {
+			return err
+		}
+		var logins []Login
+		for _, computer := range []string{"desk", "desk", "lap"} {
+			login, err := tx.LinkLogin("Anna", computer, uint32(1000+len(logins)), nil)
+			if err != nil {
+				return err
+			}
+			if err := tx.RecordReport(login.ID, "2026-12-29", 5, false, time.Unix(0, 0)); err != nil {
+				return err
+			}
+			logins = append(logins, login)
+		}
+		if err := tx.AddCommand(anna.ID, screentimev1.Command_COMMAND_LOCK_NOW); err != nil {
+			return err
+		}
+
+		if err := tx.UnlinkLogin(logins[0].ID); err != nil {
+			return err
+		}
+		if err := tx.RemoveComputer(desk.ID); err != nil {
+			return err
+		}
+
+		got, err := tx.Logins()
+		if err != nil {
+			return err
+		}
+		if len(got) != 1 || got[0].ID != logins[2].ID {
+			t.Errorf("logins = %+v, want only the one on the laptop", got)
+		}
+		computers, err := tx.Computers()
+		if err != nil {
+			return err
+		}
+		if len(computers) != 1 || computers[0].ID != lap.ID {
+			t.Errorf("computers = %+v, want only the laptop", computers)
+		}
+		used, err := tx.UsedMinutes(Login{ChildID: anna.ID}, "2026-12-29")
+		if err != nil || used != 5 {
+			t.Errorf("used = %d, %v; want 5 from the laptop's login only", used, err)
+		}
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)

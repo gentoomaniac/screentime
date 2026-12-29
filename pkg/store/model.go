@@ -281,11 +281,15 @@ func (tx *Tx) queryLogins(query string, args ...any) ([]Login, error) {
 	return logins, rows.Err()
 }
 
-// ChildByID returns the child with that id.
+// ChildByID returns the child with that id, or ErrNotFound.
 func (tx *Tx) ChildByID(id int64) (Child, error) {
-	return scanChild(tx.tx.QueryRowContext(tx.ctx, `
+	child, err := scanChild(tx.tx.QueryRowContext(tx.ctx, `
 		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes
 		FROM children WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Child{}, ErrNotFound
+	}
+	return child, err
 }
 
 // RecordReport stores a login's report: the total for the budget day (keeping the larger of the
@@ -372,4 +376,53 @@ func (tx *Tx) TakeCommands(loginID int64) ([]screentimev1.Command, error) {
 	}
 	_, err = tx.tx.ExecContext(tx.ctx, "DELETE FROM commands WHERE login_id = ?", loginID)
 	return commands, err
+}
+
+// UnlinkLogin removes a login with its reported usage and pending commands.
+func (tx *Tx) UnlinkLogin(loginID int64) error {
+	for _, query := range []string{
+		"DELETE FROM usage WHERE login_id = ?",
+		"DELETE FROM commands WHERE login_id = ?",
+		"DELETE FROM logins WHERE id = ?",
+	} {
+		if _, err := tx.tx.ExecContext(tx.ctx, query, loginID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RemoveComputer removes a computer and its logins; its token stops working.
+func (tx *Tx) RemoveComputer(computerID int64) error {
+	logins, err := tx.LoginsOfComputer(computerID)
+	if err != nil {
+		return err
+	}
+	for _, login := range logins {
+		if err := tx.UnlinkLogin(login.ID); err != nil {
+			return err
+		}
+	}
+	_, err = tx.tx.ExecContext(tx.ctx, "DELETE FROM computers WHERE id = ?", computerID)
+	return err
+}
+
+const passwordHashKey = "password_hash"
+
+// PasswordHash returns the bcrypt hash of the web page's master password, or "" if none is set.
+func (tx *Tx) PasswordHash() (string, error) {
+	var hash string
+	err := tx.tx.QueryRowContext(tx.ctx, "SELECT value FROM settings WHERE key = ?", passwordHashKey).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return hash, err
+}
+
+// SetPasswordHash stores the bcrypt hash of the web page's master password.
+func (tx *Tx) SetPasswordHash(hash string) error {
+	_, err := tx.tx.ExecContext(tx.ctx, `
+		INSERT INTO settings (key, value) VALUES (?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, passwordHashKey, hash)
+	return err
 }
