@@ -133,15 +133,19 @@ func TestLinkLoginRefusesMistakes(t *testing.T) {
 func TestUnlinkLoginKeepsTheOthers(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	computer, _ := e.addComputer("desktop")
+	computer, token := e.addComputer("desktop")
 	first := e.link("Anna", "desktop", 1000, nil)
 	e.link("Anna", "desktop", 1001, nil)
+	e.pollAs(token,
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 20, OvertimeMinutes: 5},
+		&screentimev1.LoginReport{Uid: 1001, BudgetDay: "2026-12-29", UsedMinutes: 20, OvertimeMinutes: 7})
 	before := e.dump()
 
 	wantRedirect(t, e.post(fmt.Sprintf("/logins/%d/unlink", first.ID), url.Values{}), "/computers")
 
 	want := before
-	want.Logins = []store.Login{{ID: 2, ChildID: e.anna.ID, ComputerID: computer.ID, UID: 1001}}
+	want.Logins = []store.Login{{ID: 2, ChildID: e.anna.ID, ComputerID: computer.ID, UID: 1001, LastSeen: e.now}}
+	want.Overtime = map[string]map[string]int{"Anna": {"2026-12-29": 7}}
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
 		t.Errorf("store after unlinking (-want +got):\n%s", diff)
 	}

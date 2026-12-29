@@ -8,6 +8,11 @@ parents, and the Connect API for the clients.
 ## Web page in v1
 
 - Each child's time used and left today, and the computers they are on right now.
+- Use after the time was up (T13): per child, in the warning style, "Used 12 min after time was
+  up" on the overview for the current budget day (the sum over all the child's logins, only when
+  above 0), and on the child's page a list of the last 7 budget days that have any, newest first. Days after
+  the current budget day (reports of a client whose clock is ahead) are never shown.
+  It only shows; nothing is locked harder because of it.
 - Add minutes for today.
 - Lock now / log out now.
 - Unlock for a time span (grants, `design/rules.md`): buttons "15 min", "30 min", "1 hour" and

@@ -20,8 +20,10 @@ type childOverview struct {
 	Name string
 	// Budget is today's shared budget with the added minutes, Left what remains of it.
 	Used, Budget, Left int
-	Grant              grantControls
-	Logins             []loginOverview
+	// Overtime is what all the child's logins used today while not allowed to be used.
+	Overtime int
+	Grant    grantControls
+	Logins   []loginOverview
 }
 
 type loginOverview struct {
@@ -81,13 +83,19 @@ func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, error)
 		if err != nil {
 			return nil, err
 		}
+		overtime, err := tx.OvertimeMinutes(child.ID, status.BudgetDay, status.BudgetDay)
+		if err != nil {
+			return nil, err
+		}
 		overview := childOverview{
 			ID:     child.ID,
 			Name:   child.Name,
 			Used:   input.UsedMinutes,
 			Budget: input.Rules.BudgetMinutes[status.BudgetWeekday] + input.ExtraMinutes,
 			Left:   status.MinutesLeft,
-			Grant:  w.grantControlsFor(csrf, child.ID, input, status),
+			// Absent from the map means none.
+			Overtime: overtime[status.BudgetDay],
+			Grant:    w.grantControlsFor(csrf, child.ID, input, status),
 		}
 		for _, login := range logins {
 			if login.ChildID != child.ID {

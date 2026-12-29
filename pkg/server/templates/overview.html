@@ -4,6 +4,7 @@
 <section>
 <h2><a href="/children/{{.ID}}">{{.Name}}</a></h2>
 <p><strong>{{.Left}} min left</strong> today ({{.Used}} of {{.Budget}} min used)</p>
+{{if .Overtime}}<p class="warning">Used {{.Overtime}} min after time was up</p>{{end}}
 {{template "grant" .Grant}}
 {{if .Logins}}
 <table>

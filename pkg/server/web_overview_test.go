@@ -115,4 +115,39 @@ func TestOverviewShowsAChildWithoutLogins(t *testing.T) {
 			t.Errorf("overview lacks %q:\n%s", want, page)
 		}
 	}
+	if strings.Contains(page, "after time was up") {
+		t.Errorf("overview mentions use after time was up without any:\n%s", page)
+	}
+}
+
+func TestOverviewShowsTodaysUseAfterTheTimeWasUpOfAllLogins(t *testing.T) {
+	e := newWebEnv(t)
+	e.logIn()
+	_, token := e.addComputer("desktop")
+	e.link("Anna", "desktop", 1000, nil)
+	e.link("Anna", "desktop", 1001, []int{60, 60, 60, 60, 60, 60, 60})
+	e.pollAs(token,
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-28", UsedMinutes: 90, OvertimeMinutes: 30},
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 90, OvertimeMinutes: 5},
+		&screentimev1.LoginReport{Uid: 1001, BudgetDay: "2026-12-29", UsedMinutes: 90, OvertimeMinutes: 7})
+
+	page := e.get("/").Body.String()
+
+	if want := `<p class="warning">Used 12 min after time was up</p>`; !strings.Contains(page, want) {
+		t.Errorf("overview lacks %q:\n%s", want, page)
+	}
+}
+
+func TestOverviewShowsNoUseAfterTheTimeWasUpFromYesterday(t *testing.T) {
+	e := newWebEnv(t)
+	e.logIn()
+	_, token := e.addComputer("desktop")
+	e.link("Anna", "desktop", 1000, nil)
+	e.pollAs(token, &screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-28", UsedMinutes: 90, OvertimeMinutes: 30})
+
+	page := e.get("/").Body.String()
+
+	if strings.Contains(page, "after time was up") {
+		t.Errorf("overview shows yesterday's use after time was up:\n%s", page)
+	}
 }

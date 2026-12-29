@@ -2,7 +2,9 @@ package server
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,11 +27,21 @@ type childPage struct {
 	Name      string
 	BudgetDay string
 	Left      int
-	Grant     grantControls
-	Form      childForm
-	Errors    []string
-	Saved     bool
+	// Overtime lists the days of the last week with use after the time was up, newest first.
+	Overtime []overtimeDay
+	Grant    grantControls
+	Form     childForm
+	Errors   []string
+	Saved    bool
 }
+
+type overtimeDay struct {
+	BudgetDay string
+	Minutes   int
+}
+
+// overtimeDaysShown is how many budget days, the current one included, the child page looks back.
+const overtimeDaysShown = 7
 
 // childForm holds the text of the edit form, as shown and as typed, so a form with mistakes comes
 // back with what was typed.
@@ -153,12 +165,25 @@ func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childP
 	if err != nil {
 		return childPage{}, err
 	}
+	today, err := time.Parse(time.DateOnly, status.BudgetDay)
+	if err != nil {
+		return childPage{}, err
+	}
+	overtime, err := tx.OvertimeMinutes(child.ID, today.AddDate(0, 0, 1-overtimeDaysShown).Format(time.DateOnly), status.BudgetDay)
+	if err != nil {
+		return childPage{}, err
+	}
+	var overtimeDays []overtimeDay
+	for _, day := range slices.Backward(slices.Sorted(maps.Keys(overtime))) {
+		overtimeDays = append(overtimeDays, overtimeDay{BudgetDay: day, Minutes: overtime[day]})
+	}
 	return childPage{
 		page:      page{Title: child.Name, CSRF: csrf, LoggedIn: true},
 		ID:        child.ID,
 		Name:      child.Name,
 		BudgetDay: status.BudgetDay,
 		Left:      status.MinutesLeft,
+		Overtime:  overtimeDays,
 		Grant:     w.grantControlsFor(csrf, child.ID, input, status),
 		Form:      formOfChild(child),
 	}, nil

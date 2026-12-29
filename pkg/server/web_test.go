@@ -168,7 +168,9 @@ type dump struct {
 	Computers []store.Computer
 	Logins    []store.Login
 	// Grants are the active ones, by child name.
-	Grants       map[string]rules.Grant
+	Grants map[string]rules.Grant
+	// Overtime is the minutes used while not allowed, by child name and budget day.
+	Overtime     map[string]map[string]int
 	PasswordHash string
 }
 
@@ -187,7 +189,15 @@ func (e *webEnv) dump() dump {
 			return err
 		}
 		d.Grants = map[string]rules.Grant{}
+		d.Overtime = map[string]map[string]int{}
 		for _, child := range d.Children {
+			overtime, err := tx.OvertimeMinutes(child.ID, "0000-00-00", "9999-12-31")
+			if err != nil {
+				return err
+			}
+			if len(overtime) > 0 {
+				d.Overtime[child.Name] = overtime
+			}
 			grant, err := tx.ActiveGrant(child.ID, e.now)
 			if err != nil {
 				return err

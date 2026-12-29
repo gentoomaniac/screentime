@@ -279,3 +279,39 @@ func TestChildPagesAnswer404ForUnknownChildren(t *testing.T) {
 		}
 	}
 }
+
+func TestChildPageListsUseAfterTheTimeWasUpOfTheLastSevenBudgetDays(t *testing.T) {
+	e := newWebEnv(t)
+	e.logIn()
+	_, token := e.addComputer("desktop")
+	e.link("Anna", "desktop", 1000, nil)
+	e.link("Anna", "desktop", 1001, nil)
+	e.pollAs(token,
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-22", UsedMinutes: 90, OvertimeMinutes: 40}, // too old
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-23", UsedMinutes: 90, OvertimeMinutes: 3},
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-25", UsedMinutes: 90},
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 90, OvertimeMinutes: 5},
+		&screentimev1.LoginReport{Uid: 1001, BudgetDay: "2026-12-29", UsedMinutes: 10, OvertimeMinutes: 7},
+		&screentimev1.LoginReport{Uid: 1001, BudgetDay: "2027-01-05", UsedMinutes: 10, OvertimeMinutes: 9}) // a clock in the future
+
+	page := e.get(e.childPath()).Body.String()
+
+	want := `<li class="warning">2026-12-29: 12 min</li>
+<li class="warning">2026-12-23: 3 min</li>
+`
+	if !strings.Contains(page, want) {
+		t.Errorf("child page lacks %q:\n%s", want, page)
+	}
+	if got := strings.Count(page, `<li class="warning">`); got != 2 {
+		t.Errorf("%d days with use after the time was up, want 2:\n%s", got, page)
+	}
+}
+
+func TestChildPageHasNoUseAfterTheTimeWasUpSectionWithoutAny(t *testing.T) {
+	e := newWebEnv(t)
+	e.logIn()
+
+	if page := e.get(e.childPath()).Body.String(); strings.Contains(page, "After the time was up") {
+		t.Errorf("child page has the section without any use:\n%s", page)
+	}
+}

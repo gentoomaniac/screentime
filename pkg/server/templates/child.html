@@ -19,6 +19,16 @@
 </form>
 </section>
 
+{{if .Overtime}}
+<section>
+<h2>After the time was up</h2>
+<p>Use while the child was not allowed to be on a computer, in the last 7 budget days.</p>
+<ul>
+{{range .Overtime}}<li class="warning">{{.BudgetDay}}: {{.Minutes}} min</li>
+{{end}}</ul>
+</section>
+{{end}}
+
 <section>
 <h2>Rules</h2>
 <form method="post" action="/children/{{.ID}}">
