@@ -199,8 +199,6 @@ func (x *LoginReport) GetIsAdmin() bool {
 
 type PollResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The current budget day, "YYYY-MM-DD", in the server's time zone.
-	BudgetDay string `protobuf:"bytes,1,opt,name=budget_day,json=budgetDay,proto3" json:"budget_day,omitempty"`
 	// IANA name of the server's time zone, e.g. "Europe/Berlin". All times in
 	// this answer are in this time zone.
 	TimeZone string `protobuf:"bytes,2,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
@@ -242,13 +240,6 @@ func (x *PollResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use PollResponse.ProtoReflect.Descriptor instead.
 func (*PollResponse) Descriptor() ([]byte, []int) {
 	return file_screentime_v1_client_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *PollResponse) GetBudgetDay() string {
-	if x != nil {
-		return x.BudgetDay
-	}
-	return ""
 }
 
 func (x *PollResponse) GetTimeZone() string {
@@ -306,8 +297,11 @@ type LoginState struct {
 	// sends it again. So a "log out now" never repeats after the user logs back
 	// in. There are no command ids.
 	PendingCommands []Command `protobuf:"varint,7,rep,packed,name=pending_commands,json=pendingCommands,proto3,enum=screentime.v1.Command" json:"pending_commands,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The current budget day of this child, "YYYY-MM-DD", in the server's time
+	// zone. It starts at the child's reset time, so it differs between children.
+	BudgetDay     string `protobuf:"bytes,8,opt,name=budget_day,json=budgetDay,proto3" json:"budget_day,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LoginState) Reset() {
@@ -387,6 +381,13 @@ func (x *LoginState) GetPendingCommands() []Command {
 		return x.PendingCommands
 	}
 	return nil
+}
+
+func (x *LoginState) GetBudgetDay() string {
+	if x != nil {
+		return x.BudgetDay
+	}
+	return ""
 }
 
 // DayWindows are the time windows of one weekday.
@@ -512,17 +513,16 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\n" +
 	"budget_day\x18\x02 \x01(\tR\tbudgetDay\x12!\n" +
 	"\fused_minutes\x18\x03 \x01(\rR\vusedMinutes\x12\x19\n" +
-	"\bis_admin\x18\x04 \x01(\bR\aisAdmin\"\x9e\x02\n" +
-	"\fPollResponse\x12\x1d\n" +
-	"\n" +
-	"budget_day\x18\x01 \x01(\tR\tbudgetDay\x12\x1b\n" +
+	"\bis_admin\x18\x04 \x01(\bR\aisAdmin\"\x91\x02\n" +
+	"\fPollResponse\x12\x1b\n" +
 	"\ttime_zone\x18\x02 \x01(\tR\btimeZone\x12;\n" +
 	"\vserver_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"serverTime\x12?\n" +
 	"\x06logins\x18\x04 \x03(\v2'.screentime.v1.PollResponse.LoginsEntryR\x06logins\x1aT\n" +
 	"\vLoginsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\rR\x03key\x12/\n" +
-	"\x05value\x18\x02 \x01(\v2\x19.screentime.v1.LoginStateR\x05value:\x028\x01\"\xbf\x02\n" +
+	"\x05value\x18\x02 \x01(\v2\x19.screentime.v1.LoginStateR\x05value:\x028\x01J\x04\b\x01\x10\x02R\n" +
+	"budget_day\"\xde\x02\n" +
 	"\n" +
 	"LoginState\x12!\n" +
 	"\freset_minute\x18\x01 \x01(\rR\vresetMinute\x12%\n" +
@@ -531,7 +531,9 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\fminutes_left\x18\x04 \x01(\rR\vminutesLeft\x12'\n" +
 	"\x0fwarning_minutes\x18\x05 \x03(\rR\x0ewarningMinutes\x12#\n" +
 	"\rgrace_minutes\x18\x06 \x01(\rR\fgraceMinutes\x12A\n" +
-	"\x10pending_commands\x18\a \x03(\x0e2\x16.screentime.v1.CommandR\x0fpendingCommands\"t\n" +
+	"\x10pending_commands\x18\a \x03(\x0e2\x16.screentime.v1.CommandR\x0fpendingCommands\x12\x1d\n" +
+	"\n" +
+	"budget_day\x18\b \x01(\tR\tbudgetDay\"t\n" +
 	"\n" +
 	"DayWindows\x123\n" +
 	"\aallowed\x18\x01 \x03(\v2\x19.screentime.v1.TimeWindowR\aallowed\x121\n" +

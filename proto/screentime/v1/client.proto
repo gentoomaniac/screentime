@@ -42,8 +42,9 @@ message LoginReport {
 }
 
 message PollResponse {
-  // The current budget day, "YYYY-MM-DD", in the server's time zone.
-  string budget_day = 1;
+  // budget_day moved into LoginState: each child has its own reset time.
+  reserved 1;
+  reserved "budget_day";
 
   // IANA name of the server's time zone, e.g. "Europe/Berlin". All times in
   // this answer are in this time zone.
@@ -97,6 +98,10 @@ message LoginState {
   // sends it again. So a "log out now" never repeats after the user logs back
   // in. There are no command ids.
   repeated Command pending_commands = 7;
+
+  // The current budget day of this child, "YYYY-MM-DD", in the server's time
+  // zone. It starts at the child's reset time, so it differs between children.
+  string budget_day = 8;
 }
 
 // DayWindows are the time windows of one weekday.

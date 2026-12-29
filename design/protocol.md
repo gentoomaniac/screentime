@@ -29,12 +29,13 @@ itself with the same rules engine. Per login, by uid:
 - the allowed and denied windows per calendar weekday (7 entries, not by budget day), as minutes
   since midnight in the server's time zone (start inclusive, end exclusive, none crossing
   midnight); an empty allowed list means open all day;
+- the current budget day, "YYYY-MM-DD" (each child has its own reset time);
 - the minutes left on the current budget day as of this answer (extra minutes included);
 - the warning times and grace period;
 - pending commands: lock now, log out now.
 
 Weekdays are indexed like Go's `time.Weekday`: 0 is Sunday. At top level the answer names the
-budget day, the server's IANA time zone and the server's time.
+server's IANA time zone and the server's time.
 
 Logins that are not linked to a child are absent from the answer; the client treats a missing uid
 as unknown and applies no limits. Pending commands are an enum with an `UNSPECIFIED` zero value.

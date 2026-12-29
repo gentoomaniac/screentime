@@ -62,7 +62,6 @@ func TestPoll(t *testing.T) {
 	stub := &stubClientService{
 		expectedCalls: 1,
 		response: &screentimev1.PollResponse{
-			BudgetDay:  "2026-12-29",
 			TimeZone:   "Europe/Berlin",
 			ServerTime: timestamppb.New(time.Date(2026, 12, 29, 15, 0, 0, 0, time.UTC)),
 			Logins: map[uint32]*screentimev1.LoginState{
@@ -70,6 +69,7 @@ func TestPoll(t *testing.T) {
 					ResetMinute:     240,
 					BudgetMinutes:   []uint32{60, 60, 60, 60, 60, 90, 90},
 					Windows:         []*screentimev1.DayWindows{day, day, day, day, day, day, day},
+					BudgetDay:       "2026-12-29",
 					MinutesLeft:     42,
 					WarningMinutes:  []uint32{10, 2},
 					GraceMinutes:    10,
