@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -9,17 +10,20 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/term"
 
 	"github.com/gentoomaniac/screentime/pkg/api/screentime/v1/screentimev1connect"
 	"github.com/gentoomaniac/screentime/pkg/server"
 	"github.com/gentoomaniac/screentime/pkg/store"
 )
 
-// These commands, except serve, stand in for the web page until it exists.
+// These commands, except serve and set-password, stand in for the web page until it exists.
 
 // DataConfig is where the server keeps its database and its self-signed certificate.
 type DataConfig struct {
@@ -69,6 +73,7 @@ func (c *ServeCmd) Run(data *DataConfig) error {
 
 	mux := http.NewServeMux()
 	mux.Handle(screentimev1connect.NewClientServiceHandler(&server.ClientService{Store: db, Location: location, Now: time.Now}))
+	server.NewWeb(db, location, time.Now, server.Fingerprint(cert)).Register(mux)
 	httpServer := &http.Server{
 		Addr:              c.Listen,
 		Handler:           mux,
@@ -90,6 +95,56 @@ func (c *ServeCmd) Run(data *DataConfig) error {
 		return err
 	}
 	return nil
+}
+
+type SetPasswordCmd struct {
+	Stdin bool `help:"Read the password from standard input instead of asking twice on the terminal."`
+}
+
+const minPasswordLength = 8
+
+func (c *SetPasswordCmd) Run(data *DataConfig) error {
+	password, err := c.readPassword()
+	if err != nil {
+		return err
+	}
+	if len(password) < minPasswordLength {
+		return fmt.Errorf("the password must have at least %d characters", minPasswordLength)
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err // bcrypt refuses passwords over 72 bytes
+	}
+	db, err := data.openStore()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return db.InTx(context.Background(), func(tx *store.Tx) error { return tx.SetPasswordHash(string(hash)) })
+}
+
+func (c *SetPasswordCmd) readPassword() (string, error) {
+	if c.Stdin {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return "", fmt.Errorf("read the password from standard input: %w", err)
+		}
+		return strings.TrimRight(line, "\r\n"), nil
+	}
+	var passwords [2]string
+	for i, prompt := range []string{"New password: ", "Again: "} {
+		fmt.Fprint(os.Stderr, prompt)
+		typed, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", fmt.Errorf("read the password (use --stdin when there is no terminal): %w", err)
+		}
+		passwords[i] = string(typed)
+	}
+	if passwords[0] != passwords[1] {
+		return "", errors.New("the two passwords differ")
+	}
+	return passwords[0], nil
 }
 
 type AddComputerCmd struct {
