@@ -5,6 +5,7 @@ go 1.27
 require (
 	connectrpc.com/connect v1.21.1
 	github.com/alecthomas/kong v1.14.0
+	github.com/google/go-cmp v0.7.0
 	github.com/rs/zerolog v1.34.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.64.0
