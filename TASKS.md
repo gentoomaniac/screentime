@@ -19,13 +19,15 @@ tests of the changed code, each seen failing once. Atomic commits.
 
 ## T1 Clean up the repo and set up two programs
 
-- **Status:** open
+- **Status:** in progress
 - **Created:** 2026-12-29 21:43
-- **Started:** –
+- **Started:** 2026-12-29 21:55
 - **Done:** –
 - **Depends on:** –
 - **History:**
   - 2026-12-29 21:43: created from the first planning session (coordinator).
+  - 2026-12-29 21:55: started; small enough for the coordinator to do itself, then a Sonnet
+    review (coordinator).
 
 ### Brief
 
@@ -243,6 +245,7 @@ The first part of `design/client.md`.
 - **Depends on:** T5, T8, T9
 - **History:**
   - 2026-12-29 21:43: created from the first planning session (coordinator).
+  - 2026-12-29 21:55: Arch PKGBUILD and Gentoo ebuild added to the scope (user).
 
 ### Brief
 
@@ -251,4 +254,6 @@ The first part of `design/client.md`.
 - An install guide in `docs/install.md`: server setup, adding a computer, client config, PAM,
   the self-signed or own certificate, and a note that access from outside needs the user's own
   reverse proxy with TLS or a VPN.
-- goreleaser packages if cheap (Arch PKGBUILD and a Gentoo ebuild can come later).
+- Packages: an Arch `PKGBUILD` in `dist/arch/` and a Gentoo ebuild in `dist/gentoo/`
+  (`app-admin/screentime`), both building from a release tag and installing the binaries, the
+  systemd units and example configs. Check that each builds on its distribution.
