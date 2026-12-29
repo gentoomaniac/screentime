@@ -1,0 +1,206 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/gentoomaniac/screentime/pkg/api/screentime/v1/screentimev1connect"
+	"github.com/gentoomaniac/screentime/pkg/server"
+	"github.com/gentoomaniac/screentime/pkg/store"
+)
+
+// These commands, except serve, stand in for the web page until it exists.
+
+// DataConfig is where the server keeps its database and its self-signed certificate.
+type DataConfig struct {
+	DataDir string `env:"SCREENTIME_DATA_DIR" default:"/var/lib/screentime-server" help:"Directory for the database and the self-signed certificate."`
+}
+
+// TLSConfig picks the server certificate: a configured pair, or else a self-signed one.
+type TLSConfig struct {
+	TLSCert string   `env:"SCREENTIME_TLS_CERT" type:"existingfile" help:"Certificate file; with --tls-key it replaces the self-signed certificate."`
+	TLSKey  string   `env:"SCREENTIME_TLS_KEY" type:"existingfile" help:"Private key file of --tls-cert."`
+	TLSName []string `env:"SCREENTIME_TLS_NAME" help:"Extra host names or IP addresses for the self-signed certificate; the machine's host name is always included."`
+}
+
+func (t TLSConfig) certificate(dataDir string) (tls.Certificate, error) {
+	return server.ServerCertificate(t.TLSCert, t.TLSKey, dataDir, t.TLSName, time.Now())
+}
+
+func (d DataConfig) openStore() (*store.Store, error) {
+	if err := os.MkdirAll(d.DataDir, 0o700); err != nil {
+		return nil, err
+	}
+	return store.Open(filepath.Join(d.DataDir, "screentime.db"))
+}
+
+type ServeCmd struct {
+	TLSConfig
+
+	Listen   string `env:"SCREENTIME_LISTEN" default:":8443" help:"Address to listen on."`
+	TimeZone string `env:"SCREENTIME_TIME_ZONE" help:"IANA time zone of the rules, e.g. Europe/Berlin. Default: the machine's."`
+}
+
+func (c *ServeCmd) Run(data *DataConfig) error {
+	location, err := server.LoadLocation(c.TimeZone)
+	if err != nil {
+		return err
+	}
+	db, err := data.openStore()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	cert, err := c.certificate(data.DataDir)
+	if err != nil {
+		return err
+	}
+	log.Info().Str("fingerprint", server.Fingerprint(cert)).Msg("certificate")
+
+	mux := http.NewServeMux()
+	mux.Handle(screentimev1connect.NewClientServiceHandler(&server.ClientService{Store: db, Location: location, Now: time.Now}))
+	httpServer := &http.Server{
+		Addr:              c.Listen,
+		Handler:           mux,
+		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = httpServer.Shutdown(shutdownCtx)
+	}()
+
+	log.Info().Str("listen", c.Listen).Str("time_zone", location.String()).Msg("serving")
+	if err := httpServer.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+type AddComputerCmd struct {
+	TLSConfig
+
+	Name string `arg:"" help:"Name of the computer."`
+}
+
+func (c *AddComputerCmd) Run(data *DataConfig) error {
+	db, err := data.openStore()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	// Made here if missing, so the fingerprint shown is the one the server will serve.
+	cert, err := c.certificate(data.DataDir)
+	if err != nil {
+		return err
+	}
+
+	var token string
+	err = db.InTx(context.Background(), func(tx *store.Tx) error {
+		_, token, err = tx.AddComputer(c.Name)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("token (shown only now): %s\ncertificate fingerprint: %s\n", token, server.Fingerprint(cert))
+	return nil
+}
+
+type AddChildCmd struct {
+	Name string `arg:"" help:"Name of the child."`
+}
+
+func (c *AddChildCmd) Run(data *DataConfig) error {
+	db, err := data.openStore()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return db.InTx(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.AddChild(c.Name)
+		return err
+	})
+}
+
+type LinkLoginCmd struct {
+	Child     string `arg:"" help:"Name of the child."`
+	Computer  string `arg:"" help:"Name of the computer."`
+	UID       uint32 `arg:"" help:"Numeric user id of the login on the computer."`
+	OwnBudget *int   `help:"Minutes every weekday, for a login with a budget of its own instead of the child's shared one."`
+}
+
+func (c *LinkLoginCmd) Run(data *DataConfig) error {
+	var ownBudget []int
+	if c.OwnBudget != nil {
+		ownBudget = []int{*c.OwnBudget, *c.OwnBudget, *c.OwnBudget, *c.OwnBudget, *c.OwnBudget, *c.OwnBudget, *c.OwnBudget}
+	}
+	db, err := data.openStore()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return db.InTx(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.LinkLogin(c.Child, c.Computer, c.UID, ownBudget)
+		return err
+	})
+}
+
+type ListCmd struct{}
+
+func (c *ListCmd) Run(data *DataConfig) error {
+	db, err := data.openStore()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return db.InTx(context.Background(), func(tx *store.Tx) error {
+		children, err := tx.Children()
+		if err != nil {
+			return err
+		}
+		computers, err := tx.Computers()
+		if err != nil {
+			return err
+		}
+		logins, err := tx.Logins()
+		if err != nil {
+			return err
+		}
+		childNames := map[int64]string{}
+		fmt.Println("children:")
+		for _, child := range children {
+			childNames[child.ID] = child.Name
+			fmt.Printf("  %s: reset %02d:%02d, budget %v, warn %v, grace %d\n", child.Name,
+				child.Rules.ResetMinute/60, child.Rules.ResetMinute%60, child.Rules.BudgetMinutes,
+				child.WarningMinutes, child.GraceMinutes)
+		}
+		computerNames := map[int64]string{}
+		fmt.Println("computers:")
+		for _, computer := range computers {
+			computerNames[computer.ID] = computer.Name
+			fmt.Printf("  %s\n", computer.Name)
+		}
+		fmt.Println("logins:")
+		for _, login := range logins {
+			fmt.Printf("  %s uid %d -> %s, own budget %v, admin %v, last seen %v\n", computerNames[login.ComputerID],
+				login.UID, childNames[login.ChildID], login.OwnBudget, login.IsAdmin, login.LastSeen)
+		}
+		return nil
+	})
+}

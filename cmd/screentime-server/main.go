@@ -19,12 +19,19 @@ var (
 
 var cli struct {
 	logging.LoggingConfig
+	DataConfig
 
 	Version gocli.VersionFlag `short:"V" help:"Display version."`
+
+	Serve       ServeCmd       `cmd:"" help:"Run the server."`
+	AddComputer AddComputerCmd `cmd:"" help:"Add a computer; prints its token and the certificate fingerprint."`
+	AddChild    AddChildCmd    `cmd:"" help:"Add a child with 120 minutes a day."`
+	LinkLogin   LinkLoginCmd   `cmd:"" help:"Link a login (uid) on a computer to a child."`
+	List        ListCmd        `cmd:"" help:"List children, computers and logins."`
 }
 
 func main() {
-	ctx := kong.Parse(&cli, kong.UsageOnError(), kong.Vars{
+	ctx := kong.Parse(&cli, kong.UsageOnError(), kong.Bind(&cli.DataConfig), kong.Vars{
 		"version": version,
 		"commit":  commit,
 		"binName": binName,
@@ -32,5 +39,5 @@ func main() {
 		"date":    date,
 	})
 	logging.Setup(&cli.LoggingConfig)
-	ctx.Exit(0)
+	ctx.FatalIfErrorf(ctx.Run())
 }
