@@ -22,8 +22,11 @@ type Session struct {
 	UID   uint32
 	Class string
 	// Seat is empty for sessions without a seat, such as SSH.
-	Seat       string
-	Type       string
+	Seat string
+	Type string
+	// TTY is the terminal of a text console or an SSH session with a pty, as logind names it
+	// (e.g. "/dev/pts/3" or "tty2"), or empty.
+	TTY        string
 	Active     bool
 	LockedHint bool
 	Remote     bool
@@ -41,6 +44,8 @@ type logindBus interface {
 	// ListSessions returns the session ids with their object paths.
 	ListSessions(ctx context.Context) (map[string]dbus.ObjectPath, error)
 	SessionProperties(ctx context.Context, path dbus.ObjectPath) (map[string]dbus.Variant, error)
+	LockSession(ctx context.Context, id string) error
+	TerminateSession(ctx context.Context, id string) error
 }
 
 // Logind is the SessionSource backed by systemd-logind.
@@ -112,6 +117,22 @@ func (l *Logind) Sessions(ctx context.Context) ([]Session, error) {
 	return sessions, nil
 }
 
+// LockSession asks the session's screen locker to lock.
+func (l *Logind) LockSession(ctx context.Context, id string) error {
+	if err := l.bus.LockSession(ctx, id); err != nil {
+		return fmt.Errorf("lock session %s: %w", id, err)
+	}
+	return nil
+}
+
+// TerminateSession logs the session out by ending it.
+func (l *Logind) TerminateSession(ctx context.Context, id string) error {
+	if err := l.bus.TerminateSession(ctx, id); err != nil {
+		return fmt.Errorf("terminate session %s: %w", id, err)
+	}
+	return nil
+}
+
 func parseSession(id string, props map[string]dbus.Variant) (Session, error) {
 	session := Session{ID: id}
 	var user struct {
@@ -130,6 +151,7 @@ func parseSession(id string, props map[string]dbus.Variant) (Session, error) {
 		{"Seat", &seat},
 		{"Class", &session.Class},
 		{"Type", &session.Type},
+		{"TTY", &session.TTY},
 		{"Active", &session.Active},
 		{"LockedHint", &session.LockedHint},
 		{"Remote", &session.Remote},
@@ -178,4 +200,12 @@ func (d dbusLogind) SessionProperties(ctx context.Context, path dbus.ObjectPath)
 		return nil, err
 	}
 	return props, nil
+}
+
+func (d dbusLogind) LockSession(ctx context.Context, id string) error {
+	return d.conn.Object(logindName, logindPath).CallWithContext(ctx, logindManagerIface+".LockSession", 0, id).Err
+}
+
+func (d dbusLogind) TerminateSession(ctx context.Context, id string) error {
+	return d.conn.Object(logindName, logindPath).CallWithContext(ctx, logindManagerIface+".TerminateSession", 0, id).Err
 }

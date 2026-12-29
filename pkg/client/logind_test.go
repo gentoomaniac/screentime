@@ -22,6 +22,7 @@ func sessionProps(uid uint32, class, seat, typ string, active, locked, remote bo
 		"Seat":       dbus.MakeVariant([]any{seat, seatPath}),
 		"Class":      dbus.MakeVariant(class),
 		"Type":       dbus.MakeVariant(typ),
+		"TTY":        dbus.MakeVariant(""),
 		"Active":     dbus.MakeVariant(active),
 		"LockedHint": dbus.MakeVariant(locked),
 		"Remote":     dbus.MakeVariant(remote),
@@ -36,6 +37,19 @@ type fakeBus struct {
 	listErr error
 	props   map[dbus.ObjectPath]map[string]dbus.Variant
 	propErr map[dbus.ObjectPath]error
+	// calls records the lock and terminate requests, as "lock <id>" and "terminate <id>".
+	calls    []string
+	actError error
+}
+
+func (f *fakeBus) LockSession(_ context.Context, id string) error {
+	f.calls = append(f.calls, "lock "+id)
+	return f.actError
+}
+
+func (f *fakeBus) TerminateSession(_ context.Context, id string) error {
+	f.calls = append(f.calls, "terminate "+id)
+	return f.actError
 }
 
 func (f *fakeBus) ListSessions(context.Context) (map[string]dbus.ObjectPath, error) {
@@ -82,6 +96,49 @@ func TestLogindSessions(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("sessions differ (-want +got):\n%s", diff)
+	}
+}
+
+func TestLogindReadsTTY(t *testing.T) {
+	captureLogs(t)
+	props := sessionProps(1000, "user", "", "tty", true, false, true)
+	props["TTY"] = dbus.MakeVariant("/dev/pts/3")
+	logind := &Logind{bus: &fakeBus{
+		t:      t,
+		listed: map[string]dbus.ObjectPath{"1": "/s/1"},
+		props:  map[dbus.ObjectPath]map[string]dbus.Variant{"/s/1": props},
+	}}
+
+	got, err := logind.Sessions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].TTY != "/dev/pts/3" {
+		t.Errorf("sessions %+v, want one with TTY /dev/pts/3", got)
+	}
+}
+
+func TestLogindLockAndTerminate(t *testing.T) {
+	captureLogs(t)
+	bus := &fakeBus{t: t}
+	logind := &Logind{bus: bus}
+
+	if err := logind.LockSession(t.Context(), "4"); err != nil {
+		t.Error(err)
+	}
+	if err := logind.TerminateSession(t.Context(), "5"); err != nil {
+		t.Error(err)
+	}
+	if diff := cmp.Diff([]string{"lock 4", "terminate 5"}, bus.calls); diff != "" {
+		t.Errorf("calls differ (-want +got):\n%s", diff)
+	}
+
+	bus.actError = errors.New("no such session")
+	if err := logind.LockSession(t.Context(), "6"); err == nil || !strings.Contains(err.Error(), "session 6") {
+		t.Errorf("lock error %v, want one naming the session", err)
+	}
+	if err := logind.TerminateSession(t.Context(), "6"); err == nil || !strings.Contains(err.Error(), "session 6") {
+		t.Errorf("terminate error %v, want one naming the session", err)
 	}
 }
 
