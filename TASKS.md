@@ -19,13 +19,15 @@ tests of the changed code, each seen failing once. Atomic commits.
 
 ## T2 API definition with Connect
 
-- **Status:** open
+- **Status:** in progress
 - **Created:** 2026-12-29 21:43
-- **Started:** –
+- **Started:** 2026-12-29 22:25
 - **Done:** –
 - **Depends on:** T1
 - **History:**
   - 2026-12-29 21:43: created from the first planning session (coordinator).
+  - 2026-12-29 22:25: started: a my-developer worker (Sonnet); the code generators run as Go
+    tool dependencies (`go tool`), so nothing is installed globally (coordinator).
 
 ### Brief
 
