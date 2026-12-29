@@ -3,7 +3,7 @@ name: Build Release
 on:
   push:
     branches:
-      - "master"
+      - "main"
     tags:
       - "v*"
   pull_request:
@@ -20,11 +20,11 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: 1.22
+          go-version-file: go.mod
 
       - name: Gofumpt
         run: |-
-          go get mvdan.cc/gofumpt
+          go install mvdan.cc/gofumpt@v0.12.0
           if [ "$(gofumpt -l . | wc -l)" -gt 0 ]; then gofumpt -d . && exit 1; fi
 
       - name: Go mod download
@@ -51,7 +51,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: 1.22
+          go-version-file: go.mod
 
       - name: goreleaser
         uses: goreleaser/goreleaser-action@v6
