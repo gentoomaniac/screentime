@@ -39,6 +39,7 @@ var commands struct {
 	Run      runCmd      `cmd:"" help:"Watch sessions and count the time until stopped."`
 	Status   statusCmd   `cmd:"" help:"Print the counted time and the status per user from the state file."`
 	Sessions sessionsCmd `cmd:"" hidden:"" help:"List the logind sessions, to check the adapter."`
+	Notify   notifyCmd   `cmd:"" hidden:"" help:"Show a desktop notification; run by the service as the user."`
 }
 
 type stateFileFlag struct {
@@ -140,6 +141,17 @@ func (cmd *sessionsCmd) Run() error {
 		fmt.Printf("%+v\n", s)
 	}
 	return nil
+}
+
+type notifyCmd struct {
+	Title    string `required:""`
+	Body     string
+	Critical bool `help:"Urgent: the notification stays until dismissed."`
+}
+
+func (cmd *notifyCmd) Run() error {
+	// The service that runs this kills it after a timeout, so none is needed here.
+	return client.Notify(context.Background(), cmd.Title, cmd.Body, cmd.Critical)
 }
 
 func main() {
