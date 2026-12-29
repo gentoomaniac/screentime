@@ -36,17 +36,22 @@ type loginOverview struct {
 }
 
 func (w *Web) overview(rw http.ResponseWriter, r *http.Request, csrf string) {
-	data := overviewPage{page: page{Title: "Overview", CSRF: csrf, LoggedIn: true}}
+	w.showOverview(rw, r, csrf, http.StatusOK, "")
+}
+
+// showOverview renders the overview, with a message if a form on it was refused.
+func (w *Web) showOverview(rw http.ResponseWriter, r *http.Request, csrf string, status int, problem string) {
+	data := overviewPage{page: page{Title: "Overview", CSRF: csrf, LoggedIn: true, Error: problem}}
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		var err error
 		data.Children, err = w.childOverviews(tx)
 		return err
 	})
 	if err != nil {
-		w.serverError(rw, r, err)
+		w.fail(rw, r, err)
 		return
 	}
-	w.render(rw, http.StatusOK, "overview", data)
+	w.render(rw, status, "overview", data)
 }
 
 func (w *Web) childOverviews(tx *store.Tx) ([]childOverview, error) {

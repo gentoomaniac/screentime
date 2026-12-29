@@ -1,0 +1,300 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
+	"github.com/gentoomaniac/screentime/pkg/store"
+)
+
+const minutesPerDay = 24 * 60
+
+// weekdayOrder is the order the pages list the days in, Monday first.
+var weekdayOrder = []time.Weekday{
+	time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday, time.Sunday,
+}
+
+type childPage struct {
+	page
+	ID        int64
+	Name      string
+	BudgetDay string
+	Left      int
+	Form      childForm
+	Errors    []string
+	Saved     bool
+}
+
+// childForm holds the text of the edit form, as shown and as typed, so a form with mistakes comes
+// back with what was typed.
+type childForm struct {
+	Reset, Warning, Grace string
+	Days                  []dayForm
+}
+
+type dayForm struct {
+	Index                   int // the weekday as time.Weekday counts it
+	Name                    string
+	Budget, Allowed, Denied string
+}
+
+func formOfChild(child store.Child) childForm {
+	form := childForm{
+		Reset:   formatClock(child.Rules.ResetMinute),
+		Warning: joinInts(child.WarningMinutes),
+		Grace:   strconv.Itoa(child.GraceMinutes),
+	}
+	for _, weekday := range weekdayOrder {
+		form.Days = append(form.Days, dayForm{
+			Index:   int(weekday),
+			Name:    weekday.String(),
+			Budget:  strconv.Itoa(child.Rules.BudgetMinutes[weekday]),
+			Allowed: formatWindows(child.Rules.Allowed[weekday]),
+			Denied:  formatWindows(child.Rules.Denied[weekday]),
+		})
+	}
+	return form
+}
+
+func joinInts(numbers []int) string {
+	parts := make([]string, len(numbers))
+	for i, n := range numbers {
+		parts[i] = strconv.Itoa(n)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// parseMinutes reads a whole number of minutes from 0 to max.
+func parseMinutes(text string, max int) (int, error) {
+	minutes, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || minutes < 0 || minutes > max {
+		return 0, fmt.Errorf("%q is not a whole number of minutes from 0 to %d", strings.TrimSpace(text), max)
+	}
+	return minutes, nil
+}
+
+// applyForm reads the posted edit form into the child. It returns the form as typed and a
+// message for everything wrong with it; the child is only complete if there are none.
+func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
+	form := childForm{
+		Reset:   r.PostFormValue("reset"),
+		Warning: r.PostFormValue("warning"),
+		Grace:   r.PostFormValue("grace"),
+	}
+	var problems []string
+	complain := func(what string, err error) { problems = append(problems, what+": "+err.Error()) }
+
+	if minute, err := parseClock(form.Reset); err != nil {
+		complain("Reset time", err)
+	} else if minute == minutesPerDay {
+		complain("Reset time", fmt.Errorf("%q is not before 24:00", strings.TrimSpace(form.Reset)))
+	} else {
+		child.Rules.ResetMinute = minute
+	}
+
+	child.WarningMinutes = nil
+	for _, part := range strings.Split(form.Warning, ",") {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		if minutes, err := parseMinutes(part, minutesPerDay); err != nil {
+			complain("Warning minutes", err)
+		} else {
+			child.WarningMinutes = append(child.WarningMinutes, minutes)
+		}
+	}
+	if minutes, err := parseMinutes(form.Grace, minutesPerDay); err != nil {
+		complain("Grace minutes", err)
+	} else {
+		child.GraceMinutes = minutes
+	}
+
+	for _, weekday := range weekdayOrder {
+		day := dayForm{
+			Index:   int(weekday),
+			Name:    weekday.String(),
+			Budget:  r.PostFormValue(fmt.Sprintf("budget-%d", weekday)),
+			Allowed: r.PostFormValue(fmt.Sprintf("allowed-%d", weekday)),
+			Denied:  r.PostFormValue(fmt.Sprintf("denied-%d", weekday)),
+		}
+		form.Days = append(form.Days, day)
+
+		if minutes, err := parseMinutes(day.Budget, minutesPerDay); err != nil {
+			complain(day.Name+" budget", err)
+		} else {
+			child.Rules.BudgetMinutes[weekday] = minutes
+		}
+		if windows, err := parseWindows(day.Allowed); err != nil {
+			complain(day.Name+" allowed", err)
+		} else {
+			child.Rules.Allowed[weekday] = windows
+		}
+		if windows, err := parseWindows(day.Denied); err != nil {
+			complain(day.Name+" denied", err)
+		} else {
+			child.Rules.Denied[weekday] = windows
+		}
+	}
+	return form, problems
+}
+
+// childIDOf reads the child's ID from the path and answers 404 itself if it is no number.
+func childIDOf(rw http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(rw, r)
+		return 0, false
+	}
+	return id, true
+}
+
+func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childPage, error) {
+	_, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, w.now())
+	if err != nil {
+		return childPage{}, err
+	}
+	return childPage{
+		page:      page{Title: child.Name, CSRF: csrf, LoggedIn: true},
+		ID:        child.ID,
+		Name:      child.Name,
+		BudgetDay: status.BudgetDay,
+		Left:      status.MinutesLeft,
+		Form:      formOfChild(child),
+	}, nil
+}
+
+func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
+	id, ok := childIDOf(rw, r)
+	if !ok {
+		return
+	}
+	var data childPage
+	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
+		child, err := tx.ChildByID(id)
+		if err != nil {
+			return err
+		}
+		data, err = w.newChildPage(tx, child, csrf)
+		return err
+	})
+	if err != nil {
+		w.fail(rw, r, err)
+		return
+	}
+	data.Saved = r.URL.Query().Has("saved")
+	w.render(rw, http.StatusOK, "child", data)
+}
+
+// changeChild runs change on the child in a transaction. If change returns problems it must not
+// have stored anything; the child page is shown again with them, and with the form as change left
+// it in data.
+func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf string, change func(tx *store.Tx, child *store.Child, data *childPage) (problems []string, err error)) {
+	id, ok := childIDOf(rw, r)
+	if !ok {
+		return
+	}
+	var data childPage
+	var problems []string
+	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
+		child, err := tx.ChildByID(id)
+		if err != nil {
+			return err
+		}
+		if data, err = w.newChildPage(tx, child, csrf); err != nil {
+			return err
+		}
+		problems, err = change(tx, &child, &data)
+		return err
+	})
+	if err != nil {
+		w.fail(rw, r, err)
+		return
+	}
+	if len(problems) > 0 {
+		data.Errors = problems
+		w.render(rw, http.StatusBadRequest, "child", data)
+		return
+	}
+	http.Redirect(rw, r, fmt.Sprintf("/children/%d?saved", id), http.StatusSeeOther)
+}
+
+func (w *Web) editChild(rw http.ResponseWriter, r *http.Request, csrf string) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+		form, problems := applyForm(r, child)
+		data.Form = form
+		if len(problems) > 0 {
+			return problems, nil
+		}
+		if err := tx.UpdateChild(*child); err != nil {
+			return []string{err.Error()}, nil // rules the form checks less strictly than the store
+		}
+		return nil, nil
+	})
+}
+
+func (w *Web) addMinutes(rw http.ResponseWriter, r *http.Request, csrf string) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+		minutes, err := parseMinutes(r.PostFormValue("minutes"), minutesPerDay)
+		if err != nil || minutes == 0 {
+			return []string{"Add minutes: want a whole number of minutes from 1 to " + strconv.Itoa(minutesPerDay)}, nil
+		}
+		_, status, err := budgetStatus(tx, *child, store.Login{ChildID: child.ID}, w.location, w.now())
+		if err != nil {
+			return nil, err
+		}
+		return nil, tx.AddExtraMinutes(child.ID, status.BudgetDay, minutes)
+	})
+}
+
+func (w *Web) commandChild(rw http.ResponseWriter, r *http.Request, csrf string) {
+	commands := map[string]screentimev1.Command{
+		"lock":   screentimev1.Command_COMMAND_LOCK_NOW,
+		"logout": screentimev1.Command_COMMAND_LOG_OUT_NOW,
+	}
+	command, ok := commands[r.PostFormValue("command")]
+	if !ok {
+		http.Error(rw, "unknown command", http.StatusBadRequest)
+		return
+	}
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+		return nil, tx.AddCommand(child.ID, command)
+	})
+}
+
+func (w *Web) addChild(rw http.ResponseWriter, r *http.Request, csrf string) {
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	var id int64
+	var problem string
+	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
+		if name == "" {
+			problem = "Give the child a name."
+			return nil
+		}
+		children, err := tx.Children()
+		if err != nil {
+			return err
+		}
+		for _, existing := range children {
+			if existing.Name == name {
+				problem = fmt.Sprintf("There is a child called %q already.", name)
+				return nil
+			}
+		}
+		child, err := tx.AddChild(name)
+		id = child.ID
+		return err
+	})
+	if err != nil {
+		w.fail(rw, r, err)
+		return
+	}
+	if problem != "" {
+		w.showOverview(rw, r, csrf, http.StatusBadRequest, problem)
+		return
+	}
+	http.Redirect(rw, r, fmt.Sprintf("/children/%d", id), http.StatusSeeOther)
+}

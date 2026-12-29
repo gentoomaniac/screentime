@@ -1,0 +1,47 @@
+{{define "content"}}
+{{if .Saved}}<p class="on">Saved.</p>{{end}}
+{{if .Errors}}<div class="error"><p>Not saved:</p><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+
+<section>
+<h2>Today</h2>
+<p>Budget day {{.BudgetDay}}: {{.Left}} min left on the shared budget.</p>
+<form method="post" action="/children/{{.ID}}/extra-minutes">
+{{template "csrf" .}}
+<label for="minutes">Add minutes for today</label>
+<input id="minutes" type="number" name="minutes" min="1" max="1440" value="15">
+<p><button>Add minutes</button></p>
+</form>
+<form method="post" action="/children/{{.ID}}/command">
+{{template "csrf" .}}
+<button name="command" value="lock">Lock now</button>
+<button name="command" value="logout">Log out now</button>
+</form>
+</section>
+
+<section>
+<h2>Rules</h2>
+<form method="post" action="/children/{{.ID}}">
+{{template "csrf" .}}
+{{with .Form}}
+<table>
+<tr><th>Day</th><th>Budget (min)</th></tr>
+{{range .Days}}<tr><td>{{.Name}}</td><td><input type="number" name="budget-{{.Index}}" min="0" max="1440" value="{{.Budget}}"></td></tr>{{end}}
+</table>
+<p>Windows are written like <code>09:00-11:00, 15:00-17:00</code>. A day without allowed windows is open all day; denied windows always win.</p>
+{{range .Days}}
+<label for="allowed-{{.Index}}">{{.Name}} allowed</label>
+<input id="allowed-{{.Index}}" type="text" name="allowed-{{.Index}}" value="{{.Allowed}}">
+<label for="denied-{{.Index}}">{{.Name}} denied</label>
+<input id="denied-{{.Index}}" type="text" name="denied-{{.Index}}" value="{{.Denied}}">
+{{end}}
+<label for="reset">Budget day starts at (HH:MM)</label>
+<input id="reset" type="text" name="reset" value="{{.Reset}}">
+<label for="warning">Warn when this many minutes are left (comma separated)</label>
+<input id="warning" type="text" name="warning" value="{{.Warning}}">
+<label for="grace">Minutes between locking and logging out</label>
+<input id="grace" type="number" name="grace" min="0" max="1440" value="{{.Grace}}">
+{{end}}
+<p><button>Save rules</button></p>
+</form>
+</section>
+{{end}}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"embed"
+	"errors"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -50,7 +51,7 @@ func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fing
 		bcryptSlots: make(chan struct{}, maxParallelBcrypt),
 		pages:       map[string]*template.Template{},
 	}
-	for _, name := range []string{"login", "setup", "overview"} {
+	for _, name := range []string{"login", "setup", "overview", "child"} {
 		w.pages[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return w
@@ -62,6 +63,11 @@ func (w *Web) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login", w.public(w.login))
 	mux.HandleFunc("POST /logout", w.authenticated(w.logout))
 	mux.HandleFunc("GET /{$}", w.authenticated(w.overview))
+	mux.HandleFunc("POST /children", w.authenticated(w.addChild))
+	mux.HandleFunc("GET /children/{id}", w.authenticated(w.showChild))
+	mux.HandleFunc("POST /children/{id}", w.authenticated(w.editChild))
+	mux.HandleFunc("POST /children/{id}/extra-minutes", w.authenticated(w.addMinutes))
+	mux.HandleFunc("POST /children/{id}/command", w.authenticated(w.commandChild))
 }
 
 // page is what every template gets; a page's own data embeds it.
@@ -87,7 +93,12 @@ func (w *Web) render(rw http.ResponseWriter, status int, name string, data any) 
 	_, _ = body.WriteTo(rw)
 }
 
-func (w *Web) serverError(rw http.ResponseWriter, r *http.Request, err error) {
+// fail answers a request that failed: 404 if something it names does not exist, else 500.
+func (w *Web) fail(rw http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(rw, r)
+		return
+	}
 	log.Error().Err(err).Str("path", r.URL.Path).Msg("web request failed")
 	http.Error(rw, "internal error", http.StatusInternalServerError)
 }
@@ -116,7 +127,7 @@ func (w *Web) public(next func(rw http.ResponseWriter, r *http.Request, password
 	return func(rw http.ResponseWriter, r *http.Request) {
 		hash, err := w.passwordHash(r.Context())
 		if err != nil {
-			w.serverError(rw, r, err)
+			w.fail(rw, r, err)
 			return
 		}
 		if hash == "" {
@@ -192,7 +203,7 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request, passwordHash string
 	w.limiter.forgive(client)
 	id, err := w.sessions.start(now, passwordHash)
 	if err != nil {
-		w.serverError(rw, r, err)
+		w.fail(rw, r, err)
 		return
 	}
 	http.SetCookie(rw, &http.Cookie{
