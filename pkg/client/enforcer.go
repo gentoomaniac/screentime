@@ -1,0 +1,308 @@
+package client
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/rs/zerolog/log"
+
+	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
+	"github.com/gentoomaniac/screentime/pkg/rules"
+)
+
+const noticeTitle = "Screen time"
+
+// StateSource gives the counted state with the server's last answers; Counter is one.
+type StateSource interface {
+	State() State
+}
+
+// Enforcer warns, locks and logs out the managed users as design/client.md describes. Users the
+// server gave no rules for are never touched.
+type Enforcer struct {
+	sessions SessionSource
+	state    StateSource
+	// takeCommands returns the parent's commands since the last call; nil if nothing is polled.
+	takeCommands func() []PendingCommand
+	actions      Actions
+	clock        Clock
+	tick         time.Duration
+
+	// The following live in memory only: after a restart the warnings may come again and the
+	// grace period starts anew.
+	warned map[uint32]*warnedThresholds
+	// outOfTime has the users that are not allowed, with or without a session: the grace period
+	// belongs to the user and the budget day, not to a login.
+	outOfTime map[uint32]*outOfTime
+}
+
+// outOfTime is what is remembered of a user who ran out of time.
+type outOfTime struct {
+	budgetDay string
+	// since is the monotonic time the user was first seen not allowed.
+	since time.Duration
+	// noticed are the sessions that were told, so a new login gets its own notice.
+	noticed map[string]bool
+}
+
+// warnedThresholds are the warning minutes already sent on one budget day.
+type warnedThresholds struct {
+	budgetDay string
+	sent      map[int]bool
+}
+
+// NewEnforcer checks every tick.
+func NewEnforcer(sessions SessionSource, state StateSource, takeCommands func() []PendingCommand, actions Actions, clock Clock, tick time.Duration) *Enforcer {
+	return &Enforcer{
+		sessions:     sessions,
+		state:        state,
+		takeCommands: takeCommands,
+		actions:      actions,
+		clock:        clock,
+		tick:         tick,
+		warned:       map[uint32]*warnedThresholds{},
+		outOfTime:    map[uint32]*outOfTime{},
+	}
+}
+
+// Run enforces until ctx ends.
+func (e *Enforcer) Run(ctx context.Context) {
+	ticker := time.NewTicker(e.tick)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			e.enforce(ctx)
+		}
+	}
+}
+
+// enforce does what the commands and the limits ask for, once.
+func (e *Enforcer) enforce(ctx context.Context) {
+	sessions, err := e.sessions.Sessions(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("listing sessions to enforce the limits, trying again next tick")
+		return
+	}
+	byUID := sessionsByUID(sessions)
+	// A user that is gone starts afresh when it comes back.
+	maps.DeleteFunc(e.warned, func(uid uint32, _ *warnedThresholds) bool { return byUID[uid] == nil })
+
+	state := e.state.State()
+	if e.takeCommands != nil {
+		for _, command := range e.takeCommands() {
+			e.carryOut(ctx, command, byUID, state)
+		}
+	}
+
+	// Users out of time are looked at without a session too, to know when their mark can go.
+	uids := slices.Collect(maps.Keys(byUID))
+	for uid := range e.outOfTime {
+		if byUID[uid] == nil {
+			uids = append(uids, uid)
+		}
+	}
+	slices.Sort(uids)
+	for _, uid := range uids {
+		e.enforceUser(ctx, uid, byUID[uid], state)
+	}
+}
+
+// sessionsByUID groups the sessions of logged-in people, in the order of their ids.
+func sessionsByUID(sessions []Session) map[uint32][]Session {
+	byUID := map[uint32][]Session{}
+	for _, s := range sessions {
+		if s.Class == userClass {
+			byUID[s.UID] = append(byUID[s.UID], s)
+		}
+	}
+	for _, list := range byUID {
+		slices.SortFunc(list, func(a, b Session) int { return strings.Compare(a.ID, b.ID) })
+	}
+	return byUID
+}
+
+// carryOut does one command of the parent. Locking is not a limit: the child may unlock again
+// if there is time left. Logging out removes the user's sessions from byUID. Only managed users
+// are touched, whatever the command says.
+func (e *Enforcer) carryOut(ctx context.Context, command PendingCommand, byUID map[uint32][]Session, state State) {
+	if status, err := state.Status(command.UID, e.clock.Wall()); err != nil || !status.Managed {
+		log.Debug().Err(err).Uint32("uid", command.UID).Str("command", command.Command.String()).Msg("ignoring command for a user that is not managed")
+		return
+	}
+	switch command.Command {
+	case screentimev1.Command_COMMAND_LOCK_NOW:
+		e.lock(ctx, command.UID, byUID[command.UID])
+	case screentimev1.Command_COMMAND_LOG_OUT_NOW:
+		if len(byUID[command.UID]) == 0 {
+			log.Debug().Uint32("uid", command.UID).Msg("log out command, but the user has no session")
+		}
+		e.terminate(ctx, command.UID, byUID[command.UID])
+		delete(byUID, command.UID)
+	default:
+		log.Warn().Str("command", command.Command.String()).Uint32("uid", command.UID).Msg("ignoring unknown command")
+	}
+}
+
+func (e *Enforcer) enforceUser(ctx context.Context, uid uint32, sessions []Session, state State) {
+	now, mono := e.clock.Wall(), e.clock.Mono()
+	status, err := state.Status(uid, now)
+	if err != nil {
+		log.Error().Err(err).Uint32("uid", uid).Msg("can't work out the status, not enforcing")
+		return
+	}
+	if !status.Managed {
+		delete(e.warned, uid)
+		delete(e.outOfTime, uid)
+		return
+	}
+	if status.Allowed {
+		delete(e.outOfTime, uid)
+		if len(sessions) > 0 {
+			e.warn(ctx, uid, sessions, status, state, now)
+		}
+		return
+	}
+
+	out := e.outOfTime[uid]
+	if out != nil && out.budgetDay != status.BudgetDay {
+		out = nil // a new budget day, a new grace period
+	}
+	if out == nil {
+		out = &outOfTime{budgetDay: status.BudgetDay, since: mono, noticed: map[string]bool{}}
+		e.outOfTime[uid] = out
+		log.Info().Uint32("uid", uid).Str("reason", string(status.Reason)).Msg("out of time")
+	}
+	// Also locks again a session the user unlocked during the grace period.
+	e.lock(ctx, uid, sessions)
+
+	answer := state.Users[uid].Answer
+	left := time.Duration(answer.GraceMinutes)*time.Minute - (mono - out.since)
+	var fresh []Session
+	for _, s := range sessions {
+		if !out.noticed[s.ID] {
+			out.noticed[s.ID] = true
+			fresh = append(fresh, s)
+		}
+	}
+	if len(fresh) > 0 {
+		notice := "Screen time is over. You are being logged out."
+		if left > 0 {
+			notice = fmt.Sprintf("Screen time is over. You will be logged out in %s.", minutes(int((left+time.Minute-1)/time.Minute)))
+		}
+		e.notify(ctx, uid, fresh, notice, true)
+	}
+	if left <= 0 {
+		e.terminate(ctx, uid, sessions)
+	}
+}
+
+// warn sends the warning for the nearest end of use (the budget running out or a window
+// closing) once per threshold and budget day. If several thresholds were passed at once, only
+// the lowest is sent.
+func (e *Enforcer) warn(ctx context.Context, uid uint32, sessions []Session, status UserStatus, state State, now time.Time) {
+	left := status.MinutesLeft
+	message := fmt.Sprintf("%s of screen time left", minutes(left))
+	if closesAt, ok := windowClosesAt(uid, status, state); ok {
+		if untilClose := int((closesAt.Sub(now) + time.Minute - 1) / time.Minute); untilClose < left {
+			left = untilClose
+			message = "Screen time ends at " + closesAt.In(state.Users[uid].Rules.Location()).Format("15:04")
+		}
+	}
+
+	due := -1
+	for _, threshold := range state.Users[uid].Answer.WarningMinutes {
+		if threshold >= left && (due < 0 || threshold < due) {
+			due = threshold
+		}
+	}
+	if due < 0 {
+		return
+	}
+	warned := e.warned[uid]
+	if warned == nil || warned.budgetDay != status.BudgetDay {
+		warned = &warnedThresholds{budgetDay: status.BudgetDay, sent: map[int]bool{}}
+		e.warned[uid] = warned
+	}
+	if warned.sent[due] {
+		return
+	}
+	for _, threshold := range state.Users[uid].Answer.WarningMinutes {
+		if threshold >= due {
+			warned.sent[threshold] = true
+		}
+	}
+	e.notify(ctx, uid, sessions, message, false)
+}
+
+// windowClosesAt tells whether use ends at the next change because a window closes, rather than
+// the budget running out (which the minutes left already tell) or a new budget day starting.
+func windowClosesAt(uid uint32, status UserStatus, state State) (time.Time, bool) {
+	after, err := state.Status(uid, status.NextChange)
+	if err != nil || after.Allowed {
+		return time.Time{}, false
+	}
+	return status.NextChange, after.Reason == rules.ReasonDeniedWindow || after.Reason == rules.ReasonOutsideAllowedWindow
+}
+
+// lock locks the seat sessions that are not locked. Sessions without a seat, such as SSH, can't
+// be locked.
+func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session) {
+	for _, s := range sessions {
+		if s.Seat == "" || s.LockedHint {
+			continue
+		}
+		log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("locking session")
+		if err := e.actions.LockSession(ctx, s.ID); err != nil {
+			log.Error().Err(err).Uint32("uid", uid).Msg("locking session failed")
+		}
+	}
+}
+
+func (e *Enforcer) terminate(ctx context.Context, uid uint32, sessions []Session) {
+	for _, s := range sessions {
+		log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("logging out session")
+		if err := e.actions.TerminateSession(ctx, s.ID); err != nil {
+			log.Error().Err(err).Uint32("uid", uid).Msg("logging out session failed")
+		}
+	}
+}
+
+// notify tells the user in every way a session can be reached: one desktop notification if any
+// session is graphical, a terminal message for the others. Failures are logged and never stop
+// enforcement.
+func (e *Enforcer) notify(ctx context.Context, uid uint32, sessions []Session, message string, critical bool) {
+	desktop := false
+	for _, s := range sessions {
+		switch {
+		case isGraphical(s):
+			desktop = true
+		case s.TTY != "":
+			if err := e.actions.WriteTTY(s.TTY, "\r\nscreentime: "+message+"\r\n"); err != nil {
+				log.Warn().Err(err).Uint32("uid", uid).Str("session", s.ID).Msg("terminal message failed")
+			}
+		}
+	}
+	if desktop {
+		if err := e.actions.NotifyDesktop(ctx, uid, noticeTitle, message, critical); err != nil {
+			log.Warn().Err(err).Uint32("uid", uid).Msg("desktop notification failed")
+		}
+	}
+}
+
+func isGraphical(s Session) bool {
+	return s.Type == "x11" || s.Type == "wayland" || s.Type == "mir"
+}
+
+func minutes(n int) string {
+	if n == 1 {
+		return "1 minute"
+	}
+	return fmt.Sprintf("%d minutes", n)
+}
