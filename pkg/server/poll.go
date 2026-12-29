@@ -118,6 +118,10 @@ func (c *ClientService) loginState(tx *store.Tx, login store.Login, now time.Tim
 			Denied:  windowsToProto(&u32, input.Rules.Denied[weekday]),
 		})
 	}
+	if status.GrantActive {
+		state.GrantUntil = timestamppb.New(input.Grant.Until)
+		state.GrantCounts = input.Grant.Counts
+	}
 	if u32.err != nil {
 		return nil, fmt.Errorf("child %q: %w", child.Name, u32.err)
 	}
@@ -125,7 +129,8 @@ func (c *ClientService) loginState(tx *store.Tx, login store.Login, now time.Tim
 }
 
 // budgetStatus is the answer of the rules for a login of the child at now, with what its budget
-// has used so far and the minutes the parent added. The web page shows the same numbers.
+// has used so far, the minutes the parent added and the child's active grant. The web page shows
+// the same numbers.
 func budgetStatus(tx *store.Tx, child store.Child, login store.Login, location *time.Location, now time.Time) (rules.Input, rules.Status, error) {
 	input := rules.Input{Rules: child.Rules, Location: location, Now: now}
 	if login.OwnBudget != nil {
@@ -145,6 +150,9 @@ func budgetStatus(tx *store.Tx, child store.Child, login store.Login, location *
 		if input.ExtraMinutes, err = tx.ExtraMinutes(child.ID, status.BudgetDay); err != nil {
 			return rules.Input{}, rules.Status{}, err
 		}
+	}
+	if input.Grant, err = tx.ActiveGrant(child.ID, now); err != nil {
+		return rules.Input{}, rules.Status{}, err
 	}
 	if status, err = rules.Evaluate(input); err != nil {
 		return rules.Input{}, rules.Status{}, fmt.Errorf("child %q: %w", child.Name, err)

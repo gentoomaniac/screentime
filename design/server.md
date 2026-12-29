@@ -10,6 +10,12 @@ parents, and the Connect API for the clients.
 - Each child's time used and left today, and the computers they are on right now.
 - Add minutes for today.
 - Lock now / log out now.
+- Unlock for a time span (grants, `design/rules.md`): buttons "15 min", "30 min", "1 hour" and
+  "rest of the day" on the overview and the child's page, with a "counts toward the limit"
+  checkbox that is **checked by default**: forgetting it costs the child budget, not the parent's
+  limits. The active grant shows with its end time and kind, and an "end now" button. A new grant
+  replaces the old one; "rest of the day" ends at the child's next reset. The forms post to the
+  child's page, which is where the redirect goes.
 - Edit a child's budget per weekday, reset time, and allowed and denied windows.
 - Add computers (shows the token and certificate fingerprint) and link logins to children.
 - A warning next to a computer where the child has admin rights: "can get around the limits".
@@ -65,6 +71,8 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
 - **Usage:** per login and budget day, the total minutes; a lower report never replaces a higher.
 - **Extra minutes:** per child and budget day. They add to the **shared budget only**: a login
   with an own budget doesn't get them in v1.
+- **Grant:** one row per child (end, counts or not); a new one replaces it, an ended one is
+  ignored.
 - **Pending commands:** one row per login of the child when a command is made; the row is deleted
   when handed out to that login's computer, in the same transaction as the Poll answer.
 

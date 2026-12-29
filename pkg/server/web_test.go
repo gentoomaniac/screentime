@@ -20,6 +20,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/gentoomaniac/screentime/pkg/rules"
 	"github.com/gentoomaniac/screentime/pkg/store"
 )
 
@@ -163,9 +164,11 @@ func (e *webEnv) logIn() {
 
 // dump is everything the pages can change, for whole-row comparisons.
 type dump struct {
-	Children     []store.Child
-	Computers    []store.Computer
-	Logins       []store.Login
+	Children  []store.Child
+	Computers []store.Computer
+	Logins    []store.Login
+	// Grants are the active ones, by child name.
+	Grants       map[string]rules.Grant
 	PasswordHash string
 }
 
@@ -182,6 +185,16 @@ func (e *webEnv) dump() dump {
 		}
 		if d.Logins, err = tx.Logins(); err != nil {
 			return err
+		}
+		d.Grants = map[string]rules.Grant{}
+		for _, child := range d.Children {
+			grant, err := tx.ActiveGrant(child.ID, e.now)
+			if err != nil {
+				return err
+			}
+			if grant != (rules.Grant{}) {
+				d.Grants[child.Name] = grant
+			}
 		}
 		d.PasswordHash, err = tx.PasswordHash()
 		return err

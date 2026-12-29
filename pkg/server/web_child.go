@@ -8,6 +8,7 @@ import (
 	"time"
 
 	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
+	"github.com/gentoomaniac/screentime/pkg/rules"
 	"github.com/gentoomaniac/screentime/pkg/store"
 )
 
@@ -24,6 +25,7 @@ type childPage struct {
 	Name      string
 	BudgetDay string
 	Left      int
+	Grant     grantControls
 	Form      childForm
 	Errors    []string
 	Saved     bool
@@ -143,7 +145,7 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 }
 
 func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childPage, error) {
-	_, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, w.now())
+	input, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, w.now())
 	if err != nil {
 		return childPage{}, err
 	}
@@ -153,6 +155,7 @@ func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childP
 		Name:      child.Name,
 		BudgetDay: status.BudgetDay,
 		Left:      status.MinutesLeft,
+		Grant:     w.grantControlsFor(csrf, child.ID, input, status),
 		Form:      formOfChild(child),
 	}, nil
 }
@@ -237,6 +240,58 @@ func (w *Web) addMinutes(rw http.ResponseWriter, r *http.Request, csrf string) {
 			return nil, err
 		}
 		return nil, tx.AddExtraMinutes(child.ID, status.BudgetDay, minutes)
+	})
+}
+
+// grantControls is what the overview and the child page need to show and change a child's grant.
+type grantControls struct {
+	CSRF    string
+	ChildID int64
+	// Until is when the active grant ends, empty if there is none; Counts says whether its time
+	// counts toward the limit.
+	Until  string
+	Counts bool
+}
+
+func (w *Web) grantControlsFor(csrf string, childID int64, input rules.Input, status rules.Status) grantControls {
+	controls := grantControls{CSRF: csrf, ChildID: childID}
+	if status.GrantActive {
+		controls.Until = input.Grant.Until.In(w.location).Format("Mon 15:04")
+		controls.Counts = input.Grant.Counts
+	}
+	return controls
+}
+
+// grantSpans are the lengths the page offers, by the value its buttons post. The other one,
+// "day", lasts until the end of the budget day.
+var grantSpans = map[string]time.Duration{"15": 15 * time.Minute, "30": 30 * time.Minute, "60": time.Hour}
+
+func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+		now := w.now()
+		grant := rules.Grant{Counts: r.PostFormValue("counts") != ""}
+		if span, ok := grantSpans[r.PostFormValue("span")]; ok {
+			grant.Until = now.Add(span)
+		} else if r.PostFormValue("span") == "day" {
+			_, status, err := budgetStatus(tx, *child, store.Login{ChildID: child.ID}, w.location, now)
+			if err != nil {
+				return nil, err
+			}
+			budgetDay, err := time.ParseInLocation(time.DateOnly, status.BudgetDay, w.location)
+			if err != nil {
+				return nil, err
+			}
+			grant.Until = time.Date(budgetDay.Year(), budgetDay.Month(), budgetDay.Day()+1, 0, child.Rules.ResetMinute, 0, 0, w.location)
+		} else {
+			return []string{"Unlock: choose 15 min, 30 min, 1 hour or the rest of the day"}, nil
+		}
+		return nil, tx.SetGrant(child.ID, grant)
+	})
+}
+
+func (w *Web) endGrant(rw http.ResponseWriter, r *http.Request, csrf string) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+		return nil, tx.EndGrant(child.ID)
 	})
 }
 

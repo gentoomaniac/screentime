@@ -248,7 +248,7 @@ func TestChildPagesAnswer404ForUnknownChildren(t *testing.T) {
 		if rec := e.get(path); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", path, rec.Code)
 		}
-		for _, action := range []string{"", "/extra-minutes", "/command"} {
+		for _, action := range []string{"", "/extra-minutes", "/command", "/grant", "/grant/end"} {
 			if rec := e.post(path+action, url.Values{"minutes": {"5"}, "command": {"lock"}}); rec.Code != http.StatusNotFound {
 				t.Errorf("POST %s%s = %d, want 404", path, action, rec.Code)
 			}

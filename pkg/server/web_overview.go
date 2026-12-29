@@ -20,6 +20,7 @@ type childOverview struct {
 	Name string
 	// Budget is today's shared budget with the added minutes, Left what remains of it.
 	Used, Budget, Left int
+	Grant              grantControls
 	Logins             []loginOverview
 }
 
@@ -44,7 +45,7 @@ func (w *Web) showOverview(rw http.ResponseWriter, r *http.Request, csrf string,
 	data := overviewPage{page: page{Title: "Overview", CSRF: csrf, LoggedIn: true, Error: problem}}
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		var err error
-		data.Children, err = w.childOverviews(tx)
+		data.Children, err = w.childOverviews(tx, csrf)
 		return err
 	})
 	if err != nil {
@@ -54,7 +55,7 @@ func (w *Web) showOverview(rw http.ResponseWriter, r *http.Request, csrf string,
 	w.render(rw, status, "overview", data)
 }
 
-func (w *Web) childOverviews(tx *store.Tx) ([]childOverview, error) {
+func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, error) {
 	now := w.now()
 	children, err := tx.Children()
 	if err != nil {
@@ -86,6 +87,7 @@ func (w *Web) childOverviews(tx *store.Tx) ([]childOverview, error) {
 			Used:   input.UsedMinutes,
 			Budget: input.Rules.BudgetMinutes[status.BudgetWeekday] + input.ExtraMinutes,
 			Left:   status.MinutesLeft,
+			Grant:  w.grantControlsFor(csrf, child.ID, input, status),
 		}
 		for _, login := range logins {
 			if login.ChildID != child.ID {

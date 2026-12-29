@@ -1,4 +1,16 @@
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
+{{define "grant"}}
+{{if .Until}}<p class="on">Unlocked until {{.Until}}, {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}.</p>
+<form method="post" action="/children/{{.ChildID}}/grant/end">{{template "csrf" .}}<button>End now</button></form>{{end}}
+<form method="post" action="/children/{{.ChildID}}/grant">
+{{template "csrf" .}}
+<button name="span" value="15">Unlock 15 min</button>
+<button name="span" value="30">30 min</button>
+<button name="span" value="60">1 hour</button>
+<button name="span" value="day">Rest of the day</button>
+<label><input type="checkbox" name="counts" value="1" checked> counts toward the limit</label>
+</form>
+{{end}}
 {{define "layout"}}<!doctype html>
 <html lang="en">
 <head>

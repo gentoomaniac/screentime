@@ -11,6 +11,7 @@
 <input id="minutes" type="number" name="minutes" min="1" max="1440" value="15">
 <p><button>Add minutes</button></p>
 </form>
+{{template "grant" .Grant}}
 <form method="post" action="/children/{{.ID}}/command">
 {{template "csrf" .}}
 <button name="command" value="lock">Lock now</button>

@@ -69,6 +69,8 @@ func (w *Web) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /children/{id}", w.authenticated(w.editChild))
 	mux.HandleFunc("POST /children/{id}/extra-minutes", w.authenticated(w.addMinutes))
 	mux.HandleFunc("POST /children/{id}/command", w.authenticated(w.commandChild))
+	mux.HandleFunc("POST /children/{id}/grant", w.authenticated(w.grantChild))
+	mux.HandleFunc("POST /children/{id}/grant/end", w.authenticated(w.endGrant))
 	mux.HandleFunc("GET /computers", w.authenticated(w.computers))
 	mux.HandleFunc("POST /computers", w.authenticated(w.addComputer))
 	mux.HandleFunc("POST /computers/{id}/logins", w.authenticated(w.linkLogin))
