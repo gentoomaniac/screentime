@@ -22,6 +22,9 @@ type Answer struct {
 	// the answer is for, and so what the server's MinutesLeft is based on. Time counted since
 	// then is what has to come off MinutesLeft.
 	UsedSecondsAtAnswer int64 `json:"used_seconds_at_answer"`
+	// Grant is the parent's unlock as of the answer; the zero value is none. It keeps working
+	// offline until its end.
+	Grant rules.Grant `json:"grant,omitzero"`
 }
 
 // answerFromProto converts and validates one user's state. UsedSecondsAtAnswer is left for the
@@ -37,6 +40,9 @@ func answerFromProto(login *screentimev1.LoginState, serverTime time.Time) (Answ
 		BudgetDay:      login.GetBudgetDay(),
 		MinutesLeft:    int(login.GetMinutesLeft()),
 		ServerTime:     serverTime,
+	}
+	if login.GetGrantUntil() != nil {
+		answer.Grant = rules.Grant{Until: login.GetGrantUntil().AsTime(), Counts: login.GetGrantCounts()}
 	}
 	for _, day := range login.GetWindows() {
 		answer.Rules.Allowed = append(answer.Rules.Allowed, windowsFromProto(day.GetAllowed()))

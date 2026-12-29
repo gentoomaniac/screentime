@@ -38,6 +38,10 @@ Decided with the user on 2026-12-29 (T6).
   in the local zone until the server has told them, and also if the known rules are rejected
   (warning logged): counting never stops. A tick belongs to the budget day it ends in, so a
   boundary can be off by one tick.
+- **Grants:** while the user's stored grant is active and doesn't count, its time is not counted
+  at all. The check uses the wall time at the end of the tick, like the budget day: the tick that
+  ends exactly when the grant does counts whole, and a grant that arrives with a poll does not
+  take back time counted before it. A counting grant is counted as usual.
 - **State file:** JSON, `/var/lib/screentime/state.json` (`--state-file`), directory 0700, file
   0600, replaced atomically, written every 30 s and on shutdown. It holds the format version and,
   per uid, the rules slot (reset minute, time zone) and the used seconds per budget day, the
@@ -83,7 +87,9 @@ Decided with the user on 2026-12-29 (T7).
   left are the answer's minus the whole minutes used since (difference of the totals in whole
   minutes, as the server counts), never more than the answer gave; windows and the next change come
   from `rules.Evaluate`. After the budget day rolled over, `rules.Evaluate` runs with the stored
-  rules and the local usage of the new day, which gives that weekday's full budget.
+  rules and the local usage of the new day, which gives that weekday's full budget. The answer's
+  grant goes into the rules as it is, so it keeps working offline until its end, and `status`
+  prints it.
 
 ## Enforcement
 
@@ -95,8 +101,9 @@ Decided with the user on 2026-12-29 (T8).
 - **Warnings:** at each of the answer's warning minutes (default 10 and 2) once per uid and budget
   day, when the minutes left, or the minutes until a window closes, fall to or below it. If
   several thresholds are passed at once, only the lowest is sent. "10 minutes of screen time left"
-  or "Screen time ends at 17:00" (a window closing is found by asking the status at the next
-  change). Sent thresholds are kept in memory: after a restart a warning may come again.
+  or "Screen time ends at 17:00" (a window closing, or a grant that lifts it ending, is found by
+  asking the status at the next change, and at the ones after it while use stays allowed, up to 8
+  steps). Sent thresholds are kept in memory: after a restart a warning may come again.
 - **Out of time or outside a window:** on the first tick, all seat sessions of the uid that are
   not locked are locked (`LockSession`) and the uid gets a notice that says when it is logged out.
   Sessions without a seat (SSH) can't be locked and only get the message. The time is remembered

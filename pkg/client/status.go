@@ -25,7 +25,7 @@ func (s State) Status(uid uint32, now time.Time) (UserStatus, error) {
 		return UserStatus{}, nil
 	}
 	answer := user.Answer
-	input := rules.Input{Rules: answer.Rules, Location: user.Rules.Location(), Now: now}
+	input := rules.Input{Rules: answer.Rules, Location: user.Rules.Location(), Now: now, Grant: answer.Grant}
 
 	// Which budget day it is decides what was used, so ask once for the day, then again for the status.
 	status, err := rules.Evaluate(input)

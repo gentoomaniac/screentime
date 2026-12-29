@@ -241,14 +241,26 @@ func (e *Enforcer) warn(ctx context.Context, uid uint32, sessions []Session, sta
 	e.notify(ctx, uid, sessions, message, false)
 }
 
-// windowClosesAt tells whether use ends at the next change because a window closes, rather than
-// the budget running out (which the minutes left already tell) or a new budget day starting.
+// maxChangesLooked is how many changes windowClosesAt steps over while looking for the end of use.
+const maxChangesLooked = 8
+
+// windowClosesAt tells whether use ends at a coming change because a window closes (or a grant
+// that was lifting it ends), rather than the budget running out (which the minutes left already
+// tell) or a new budget day starting. Changes that leave use allowed, such as another window
+// opening or a window closing under a grant, are stepped over.
 func windowClosesAt(uid uint32, status UserStatus, state State) (time.Time, bool) {
-	after, err := state.Status(uid, status.NextChange)
-	if err != nil || after.Allowed {
-		return time.Time{}, false
+	changeAt := status.NextChange
+	for range maxChangesLooked {
+		after, err := state.Status(uid, changeAt)
+		if err != nil {
+			return time.Time{}, false
+		}
+		if !after.Allowed {
+			return changeAt, after.Reason == rules.ReasonDeniedWindow || after.Reason == rules.ReasonOutsideAllowedWindow
+		}
+		changeAt = after.NextChange
 	}
-	return status.NextChange, after.Reason == rules.ReasonDeniedWindow || after.Reason == rules.ReasonOutsideAllowedWindow
+	return time.Time{}, false
 }
 
 // lock locks the seat sessions that are not locked. Sessions without a seat, such as SSH, can't

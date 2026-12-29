@@ -167,6 +167,12 @@ func (c *Counter) accrue() {
 
 	wall := c.clock.Wall()
 	counting := countingUsers(c.sessions)
+	// A tick belongs to the moment it ends at, so a grant that has just ended counts the whole
+	// tick, and one that has just come in, none of the one before.
+	maps.DeleteFunc(counting, func(uid uint32, _ struct{}) bool {
+		user := c.state.Users[uid]
+		return user != nil && user.Answer != nil && wall.Before(user.Answer.Grant.Until) && !user.Answer.Grant.Counts
+	})
 	// A part of a second does not carry over a gap in use.
 	maps.DeleteFunc(c.carry, func(uid uint32, _ time.Duration) bool {
 		_, ok := counting[uid]

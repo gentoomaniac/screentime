@@ -131,6 +131,14 @@ func (cmd *statusCmd) Run() error {
 		default:
 			fmt.Printf("uid %d  managed, not allowed (%s), %d min left\n", uid, status.Reason, status.MinutesLeft)
 		}
+		if err == nil && status.GrantActive {
+			grant := state.Users[uid].Answer.Grant
+			kind := "doesn't count"
+			if grant.Counts {
+				kind = "counts"
+			}
+			fmt.Printf("uid %d  unlocked until %s (%s toward the limit)\n", uid, grant.Until.In(state.Users[uid].Rules.Location()).Format("15:04"), kind)
+		}
 		used := state.Users[uid].UsedSeconds
 		for _, day := range slices.Sorted(maps.Keys(used)) {
 			fmt.Printf("uid %d  %s  %d min\n", uid, day, used[day]/60)
