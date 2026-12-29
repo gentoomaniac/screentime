@@ -8,7 +8,9 @@ time, with remote control by the parent. Go module `github.com/gentoomaniac/scre
 - `docs/brief.md`: the user's request and starting notes. Read it first.
 - `design/`: the living design, one file per topic, updated and committed with each decision.
 - `TASKS.md`: open tasks, new ones at the end; a merged task moves with its full text to
-  `docs/tasks-done.md` in its last commit. (Created once the plan has tasks.)
+  `docs/tasks-done.md` in its last commit. Every task has status, created/started/done times and a
+  history line per change, so it can move to a Lanes board one to one once the user connects its
+  MCP.
 - `QUESTIONS.md`: questions asked while the user was away, with the default taken; answered ones
   move into `design/`.
 
