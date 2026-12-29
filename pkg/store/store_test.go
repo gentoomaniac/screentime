@@ -159,6 +159,42 @@ func TestLinkLoginRefusesWhatDoesNotExistOrIsInvalid(t *testing.T) {
 	}
 }
 
+func TestUpdateChildRefusesInvalidRules(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		child, err := tx.AddChild("Anna")
+		if err != nil {
+			return err
+		}
+
+		child.Rules.ResetMinute = 24 * 60
+		if err := tx.UpdateChild(child); err == nil {
+			t.Error("UpdateChild accepted a reset minute of 1440")
+		}
+
+		child.Rules.ResetMinute = 4 * 60
+		child.Rules.BudgetMinutes[3] = 90
+		if err := tx.UpdateChild(child); err != nil {
+			t.Fatalf("UpdateChild with valid rules: %v", err)
+		}
+		stored, err := tx.ChildByID(child.ID)
+		if err != nil {
+			return err
+		}
+		if stored.Rules.ResetMinute != 240 || stored.Rules.BudgetMinutes[3] != 90 {
+			t.Errorf("stored rules = %+v, want the valid update", stored.Rules)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFailedTransactionRollsBack(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {

@@ -102,6 +102,20 @@ func (tx *Tx) AddChild(name string) (Child, error) {
 	return child, err
 }
 
+// UpdateChild stores the child's rules, warning and grace minutes.
+func (tx *Tx) UpdateChild(child Child) error {
+	if err := child.Rules.Validate(); err != nil {
+		return fmt.Errorf("rules of child %q: %w", child.Name, err)
+	}
+	_, err := tx.tx.ExecContext(tx.ctx, `
+		UPDATE children
+		SET reset_minute = ?, budget_minutes = ?, allowed = ?, denied = ?, warning_minutes = ?, grace_minutes = ?
+		WHERE id = ?`,
+		child.Rules.ResetMinute, toJSON(child.Rules.BudgetMinutes), toJSON(child.Rules.Allowed),
+		toJSON(child.Rules.Denied), toJSON(child.WarningMinutes), child.GraceMinutes, child.ID)
+	return err
+}
+
 // AddComputer adds a computer and returns it with its token, which is not stored and cannot be
 // shown again.
 func (tx *Tx) AddComputer(name string) (Computer, string, error) {
