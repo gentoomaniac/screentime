@@ -1,0 +1,374 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+)
+
+const testTick = 5 * time.Second
+
+// fakeSource fails the test when asked for sessions before the test said what they are.
+type fakeSource struct {
+	t        *testing.T
+	sessions []Session
+	scripted bool
+	err      error
+	changes  chan struct{}
+}
+
+func newFakeSource(t *testing.T) *fakeSource {
+	return &fakeSource{t: t, changes: make(chan struct{}, 1)}
+}
+
+func (f *fakeSource) set(sessions ...Session) {
+	f.sessions, f.scripted = sessions, true
+}
+
+func (f *fakeSource) Sessions(context.Context) ([]Session, error) {
+	if !f.scripted {
+		f.t.Error("unscripted Sessions call")
+	}
+	return f.sessions, f.err
+}
+
+func (f *fakeSource) Changed() <-chan struct{} { return f.changes }
+
+// fakeClock moves wall and monotonic time separately, as a changed system clock does.
+type fakeClock struct {
+	wall time.Time
+	mono time.Duration
+}
+
+func (f *fakeClock) clock() Clock {
+	return Clock{Wall: func() time.Time { return f.wall }, Mono: func() time.Duration { return f.mono }}
+}
+
+// advance is time passing for real.
+func (f *fakeClock) advance(d time.Duration) {
+	f.wall = f.wall.Add(d)
+	f.mono += d
+}
+
+type counterTest struct {
+	source  *fakeSource
+	clock   *fakeClock
+	counter *Counter
+}
+
+// newCounterTest fails the test on any warning or error logged, except the expectLogs.
+func newCounterTest(t *testing.T, wall time.Time, state State, expectLogs ...string) *counterTest {
+	captureLogs(t, expectLogs...)
+	source := newFakeSource(t)
+	clock := &fakeClock{wall: wall}
+	return &counterTest{source: source, clock: clock, counter: NewCounter(source, clock.clock(), state, testTick)}
+}
+
+// setSessions replaces the sessions the way a logind change does.
+func (c *counterTest) setSessions(sessions ...Session) {
+	c.source.set(sessions...)
+	c.counter.refresh(context.Background())
+}
+
+// elapse lets time pass in ticks, as Run would count it.
+func (c *counterTest) elapse(d time.Duration) {
+	for ; d > 0; d -= testTick {
+		c.clock.advance(min(d, testTick))
+		c.counter.accrue()
+	}
+}
+
+func (c *counterTest) used(uid uint32) map[string]int64 {
+	user := c.counter.State().Users[uid]
+	if user == nil {
+		return nil
+	}
+	return user.UsedSeconds
+}
+
+func (c *counterTest) wantUsed(t *testing.T, uid uint32, want map[string]int64) {
+	t.Helper()
+	if diff := cmp.Diff(want, c.used(uid)); diff != "" {
+		t.Errorf("uid %d used seconds differ (-want +got):\n%s", uid, diff)
+	}
+}
+
+var (
+	noon = time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	day  = "2026-12-29"
+)
+
+func unlocked(uid uint32) Session {
+	return Session{ID: "s", UID: uid, Class: "user", Seat: "seat0", Active: true}
+}
+
+func TestCounterLockAndUnlock(t *testing.T) {
+	c := newCounterTest(t, noon, newState())
+	c.setSessions(unlocked(1000))
+	c.elapse(10 * time.Second)
+	c.wantUsed(t, 1000, map[string]int64{day: 10})
+
+	locked := unlocked(1000)
+	locked.LockedHint = true
+	c.setSessions(locked)
+	c.elapse(10 * time.Second)
+	c.wantUsed(t, 1000, map[string]int64{day: 10})
+
+	c.setSessions(unlocked(1000))
+	c.elapse(5 * time.Second)
+	c.wantUsed(t, 1000, map[string]int64{day: 15})
+}
+
+func TestCounterKeepsCountingWhenLogindFails(t *testing.T) {
+	c := newCounterTest(t, noon, newState(), "listing sessions, keeping the last list")
+	c.setSessions(unlocked(1000))
+	c.elapse(5 * time.Second)
+
+	c.source.err = errors.New("logind gone")
+	c.counter.refresh(context.Background())
+	c.elapse(5 * time.Second)
+
+	c.wantUsed(t, 1000, map[string]int64{day: 10})
+}
+
+func TestCounterChangeCountsTimeUpToTheChange(t *testing.T) {
+	c := newCounterTest(t, noon, newState())
+	c.setSessions(unlocked(1000))
+
+	c.clock.advance(3 * time.Second) // no tick yet, then the session locks
+	locked := unlocked(1000)
+	locked.LockedHint = true
+	c.setSessions(locked)
+	c.elapse(10 * time.Second)
+
+	c.wantUsed(t, 1000, map[string]int64{day: 3})
+}
+
+func TestCounterWhichSessionsCount(t *testing.T) {
+	inactive := unlocked(1001)
+	inactive.Active = false
+	ssh := Session{ID: "ssh", UID: 1002, Class: "user", Type: "tty", Remote: true, LockedHint: true}
+	greeter := Session{ID: "g", UID: 1003, Class: "greeter", Seat: "seat0", Active: true}
+	second := unlocked(1000)
+	second.ID = "second"
+	lockedSecond := unlocked(1004)
+	lockedSecond.LockedHint = true
+
+	c := newCounterTest(t, noon, newState())
+	c.setSessions(unlocked(1000), second, inactive, ssh, greeter, lockedSecond)
+	c.elapse(10 * time.Second)
+
+	c.wantUsed(t, 1000, map[string]int64{day: 10}) // two sessions, counted once
+	c.wantUsed(t, 1001, nil)                       // unlocked but not in front
+	c.wantUsed(t, 1002, map[string]int64{day: 10}) // SSH counts while it exists
+	c.wantUsed(t, 1003, nil)                       // not a user session
+	c.wantUsed(t, 1004, nil)                       // locked
+}
+
+func TestCounterTwoUsersAtOnce(t *testing.T) {
+	c := newCounterTest(t, noon, newState())
+	c.setSessions(unlocked(1000), Session{ID: "ssh", UID: 1001, Class: "user"})
+	c.elapse(5 * time.Second)
+
+	locked := unlocked(1000)
+	locked.LockedHint = true
+	c.setSessions(locked, Session{ID: "ssh", UID: 1001, Class: "user"})
+	c.elapse(10 * time.Second)
+
+	c.wantUsed(t, 1000, map[string]int64{day: 5})
+	c.wantUsed(t, 1001, map[string]int64{day: 15})
+}
+
+func TestCounterBudgetDayChange(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		rules UserRules
+		start time.Time
+		want  map[string]int64
+	}{
+		{
+			name:  "midnight",
+			rules: UserRules{TimeZone: "UTC"},
+			start: time.Date(2026, 12, 29, 23, 59, 40, 0, time.UTC),
+			// The tick ending exactly at 00:00:00 already belongs to the new day.
+			want: map[string]int64{"2026-12-29": 15, "2026-12-30": 15},
+		},
+		{
+			name:  "reset at 04:00",
+			rules: UserRules{TimeZone: "UTC", ResetMinute: 240},
+			start: time.Date(2026, 12, 30, 3, 59, 40, 0, time.UTC),
+			want:  map[string]int64{"2026-12-29": 15, "2026-12-30": 15},
+		},
+		{
+			name:  "reset in another time zone",
+			rules: UserRules{TimeZone: "Asia/Tokyo"},
+			start: time.Date(2026, 12, 29, 14, 59, 40, 0, time.UTC), // 23:59:40 in Tokyo
+			want:  map[string]int64{"2026-12-29": 15, "2026-12-30": 15},
+		},
+		{
+			name:  "local time zone before rules are known",
+			start: time.Date(2026, 12, 29, 23, 59, 40, 0, time.Local),
+			want:  map[string]int64{"2026-12-29": 15, "2026-12-30": 15},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := newState()
+			state.Users[1000] = &UserState{Rules: tc.rules, UsedSeconds: map[string]int64{}}
+			c := newCounterTest(t, tc.start, state)
+			c.setSessions(unlocked(1000))
+			c.elapse(30 * time.Second)
+
+			c.wantUsed(t, 1000, tc.want)
+		})
+	}
+}
+
+func TestCounterKeepsTwoBudgetDays(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{UsedSeconds: map[string]int64{"2026-12-27": 100, "2026-12-28": 200}}
+	c := newCounterTest(t, noon, state)
+	c.setSessions(unlocked(1000))
+	c.elapse(5 * time.Second)
+
+	c.wantUsed(t, 1000, map[string]int64{"2026-12-28": 200, day: 5})
+}
+
+func TestCounterBackwardClockJumpKeepsOtherDays(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{
+		Rules:       UserRules{TimeZone: "UTC"},
+		UsedSeconds: map[string]int64{day: 50, "2026-12-30": 7},
+	}
+	c := newCounterTest(t, noon, state)
+	c.setSessions(unlocked(1000))
+
+	c.clock.wall = c.clock.wall.Add(-72 * time.Hour)
+	c.elapse(5 * time.Second)
+
+	c.wantUsed(t, 1000, map[string]int64{"2026-12-26": 5, day: 50, "2026-12-30": 7})
+}
+
+func TestCounterInvalidRulesCountWithDefaults(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{Rules: UserRules{ResetMinute: 99999, TimeZone: "UTC"}}
+	// One warning per tick.
+	c := newCounterTest(t, time.Date(2026, 12, 29, 12, 0, 0, 0, time.Local), state,
+		"invalid rules, counting with the defaults", "invalid rules, counting with the defaults")
+	c.setSessions(unlocked(1000))
+	c.elapse(10 * time.Second)
+
+	c.wantUsed(t, 1000, map[string]int64{day: 10})
+}
+
+func TestCounterDropsPartOfSecondWhenUseStops(t *testing.T) {
+	c := newCounterTest(t, noon, newState())
+	c.setSessions(unlocked(1000))
+	c.clock.advance(500 * time.Millisecond)
+
+	locked := unlocked(1000)
+	locked.LockedHint = true
+	c.setSessions(locked) // counts the half second, then locked
+	c.elapse(5 * time.Second)
+	c.setSessions(unlocked(1000))
+	c.clock.advance(500 * time.Millisecond)
+	c.counter.accrue()
+
+	c.wantUsed(t, 1000, map[string]int64{day: 0})
+}
+
+func TestCounterIgnoresWallClockJumps(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{Rules: UserRules{TimeZone: "UTC"}}
+	c := newCounterTest(t, noon, state)
+	c.setSessions(unlocked(1000))
+	c.elapse(5 * time.Second)
+
+	c.clock.wall = c.clock.wall.Add(5 * time.Hour) // clock set forward
+	c.elapse(5 * time.Second)
+	c.clock.wall = c.clock.wall.Add(-48 * time.Hour) // and far back
+	c.elapse(5 * time.Second)
+
+	var total int64
+	for _, seconds := range c.used(1000) {
+		total += seconds
+	}
+	if total != 15 {
+		t.Errorf("counted %d seconds in total, want 15 (%v)", total, c.used(1000))
+	}
+}
+
+func TestCounterSuspendGapCountsOneTick(t *testing.T) {
+	c := newCounterTest(t, noon, newState())
+	c.setSessions(unlocked(1000))
+	c.elapse(5 * time.Second)
+
+	c.clock.advance(3 * time.Hour) // stalled, no tick in between
+	c.counter.accrue()
+	c.elapse(5 * time.Second)
+
+	c.wantUsed(t, 1000, map[string]int64{day: 15})
+}
+
+func TestCounterCarriesPartsOfSeconds(t *testing.T) {
+	c := newCounterTest(t, noon, newState())
+	c.setSessions(unlocked(1000))
+	for range 4 {
+		c.clock.advance(1500 * time.Millisecond)
+		c.counter.accrue()
+	}
+
+	c.wantUsed(t, 1000, map[string]int64{day: 6})
+}
+
+func TestCounterContinuesFromSavedState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	first := newCounterTest(t, noon, newState())
+	first.setSessions(unlocked(1000))
+	first.elapse(10 * time.Second)
+	if err := SaveState(path, first.counter.State()); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := LoadState(path, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := newCounterTest(t, noon.Add(time.Hour), loaded)
+	second.setSessions(unlocked(1000))
+	second.elapse(5 * time.Second)
+
+	second.wantUsed(t, 1000, map[string]int64{day: 15})
+}
+
+func TestCounterRunCountsAndSavesOnExit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	captureLogs(t)
+	source := newFakeSource(t)
+	source.set(unlocked(1000))
+	// Every reading of the monotonic time is a second later than the one before.
+	var mono time.Duration
+	clock := Clock{
+		Wall: func() time.Time { return noon },
+		Mono: func() time.Duration { mono += time.Second; return mono },
+	}
+	counter := NewCounter(source, clock, newState(), time.Hour)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // Run reads the sessions, then sees the end and must count the last second and save
+	if err := counter.Run(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+
+	saved, err := LoadState(path, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[uint32]*UserState{1000: {UsedSeconds: map[string]int64{day: 1}}}
+	if diff := cmp.Diff(want, saved.Users); diff != "" {
+		t.Errorf("saved users differ (-want +got):\n%s", diff)
+	}
+}
