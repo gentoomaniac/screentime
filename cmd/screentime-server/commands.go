@@ -79,6 +79,10 @@ func (c *ServeCmd) Run(data *DataConfig) error {
 		Handler:           mux,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 		ReadHeaderTimeout: 10 * time.Second,
+		// Polls and forms are small: a request that takes longer to arrive is dropped, so slow
+		// clients can't keep connections open.
+		ReadTimeout: 30 * time.Second,
+		IdleTimeout: 2 * time.Minute,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
