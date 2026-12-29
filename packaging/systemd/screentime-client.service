@@ -1,0 +1,68 @@
+[Unit]
+Description=screentime client (counts the time, locks and logs out, answers the PAM login check)
+Documentation=https://github.com/gentoomaniac/screentime
+After=network-online.target systemd-logind.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+# Root on purpose: the client talks to logind (lock, terminate), runs notifications as the child
+# with runuser, writes to /dev/tty* and /dev/pts/* and asks sudo -l who is an admin.
+User=root
+# /var/lib/screentime: the state file, only root can read it.
+StateDirectory=screentime
+StateDirectoryMode=0700
+# /run/screentime: the check socket. Mode 0755 because the lock screen asks as the child.
+RuntimeDirectory=screentime
+RuntimeDirectoryMode=0755
+# /etc/screentime: client.toml (mode 0600, it holds the token).
+ConfigurationDirectory=screentime
+ConfigurationDirectoryMode=0750
+ExecStart=/usr/bin/screentime-client run
+Restart=always
+RestartSec=5
+
+# Hardening, as far as the client's work allows. What stays open and why:
+# - No NoNewPrivileges, PrivateUsers or PrivateDevices: runuser and sudo run as children and
+#   change user, and /dev/tty* and /dev/pts/* must be the real ones.
+# - The capabilities are the ones that work needs: SETUID and SETGID (runuser, sudo -l -U), KILL
+#   (stop a hung notification of another user), DAC_OVERRIDE and DAC_READ_SEARCH (write to the
+#   children's terminals, read sudoers), AUDIT_WRITE (PAM and sudo write audit records),
+#   SYS_RESOURCE (limits that PAM applies when runuser starts a process).
+#   Not tried on a real machine yet: if a notification or the admin check fails with
+#   "permission denied", look in the journal and widen this list.
+# - AF_NETLINK is for the audit records, AF_UNIX for the D-Bus system bus and the user buses.
+# - ProtectHome=read-only, not yes: the notification runs as the child.
+# - /run stays visible: /run/user/<uid>/bus must be reachable.
+# - ReadWritePaths=-/run/sudo: sudo -l keeps its timestamps there and ProtectSystem=strict makes
+#   /run read-only; the "-" ignores a missing directory.
+# - Full access to the system D-Bus is kept (logind), so a compromised client could ask systemd to
+#   start an unsandboxed service. Accepted: the client is root anyway, and a child with sudo
+#   is a known limit.
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_AUDIT_WRITE CAP_SYS_RESOURCE
+ProtectSystem=strict
+ReadWritePaths=-/run/sudo
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @setuid
+# Not ~@resources: runuser, sudo and pam_limits set limits and priority, and a blocked call kills
+# the process. SystemCallErrorNumber makes any other filtered call fail with EPERM instead of
+# killing the process.
+SystemCallErrorNumber=EPERM
+# The socket and its directory get their modes by an explicit chmod, not from the umask.
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

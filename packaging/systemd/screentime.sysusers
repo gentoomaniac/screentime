@@ -1,0 +1,4 @@
+# The server's own user, and the group that marks the children's accounts for the PAM check
+# (docs/pam.md). The group has no members until you add them.
+u screentime-server - "screentime server" /var/lib/screentime-server /usr/sbin/nologin
+g screentime -

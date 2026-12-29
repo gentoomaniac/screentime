@@ -1,0 +1,17 @@
+# /etc/screentime/client.toml of screentime-client. Mode 0600, owner root: it holds the token.
+#   install -m 0600 -o root client.toml /etc/screentime/client.toml
+# Unknown keys are an error. Without this file the client polls nothing.
+
+# Base URL of the server; must be https.
+server = "https://home-server.lan:8443"
+
+# The computer's token, printed once by `screentime-server add-computer <name>`.
+token = "paste-the-token-here"
+
+# SHA-256 of the server's certificate, printed by `add-computer` and shown on the web page. It
+# pins the certificate and is needed for the self-signed one. Leave it out when the server uses
+# a certificate your system trusts.
+fingerprint = "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
+
+# How often the server is asked for the rules (a Go duration). Default 30s.
+poll_interval = "30s"
