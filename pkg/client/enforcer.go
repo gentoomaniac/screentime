@@ -184,22 +184,33 @@ func (e *Enforcer) enforceUser(ctx context.Context, uid uint32, sessions []Sessi
 
 	answer := state.Users[uid].Answer
 	left := time.Duration(answer.GraceMinutes)*time.Minute - (mono - out.since)
-	var fresh []Session
+	// A session that can't be locked is always ended once the grace period is over; a lockable
+	// one only if the parent turned that on, otherwise it stays locked.
+	endsAfterGrace := func(s Session) bool { return answer.LogoutAfterGrace || !lockable(s) }
+	var ending, staying []Session
 	for _, s := range sessions {
-		if !out.noticed[s.ID] {
-			out.noticed[s.ID] = true
-			fresh = append(fresh, s)
+		if out.noticed[s.ID] {
+			continue
+		}
+		out.noticed[s.ID] = true
+		if endsAfterGrace(s) {
+			ending = append(ending, s)
+		} else {
+			staying = append(staying, s)
 		}
 	}
-	if len(fresh) > 0 {
+	if len(ending) > 0 {
 		notice := "Screen time is over. You are being logged out."
 		if left > 0 {
 			notice = fmt.Sprintf("Screen time is over. You will be logged out in %s.", minutes(int((left+time.Minute-1)/time.Minute)))
 		}
-		e.notify(ctx, uid, fresh, notice, true)
+		e.notify(ctx, uid, ending, notice, true)
+	}
+	if len(staying) > 0 {
+		e.notify(ctx, uid, staying, "Screen time is over. The screen stays locked.", true)
 	}
 	if left <= 0 {
-		e.terminate(ctx, uid, sessions)
+		e.terminate(ctx, uid, slices.DeleteFunc(slices.Clone(sessions), func(s Session) bool { return !endsAfterGrace(s) }))
 	}
 }
 
@@ -263,11 +274,15 @@ func windowClosesAt(uid uint32, status UserStatus, state State) (time.Time, bool
 	return time.Time{}, false
 }
 
-// lock locks the seat sessions that are not locked. Sessions without a seat, such as SSH, can't
-// be locked.
+// lockable tells whether logind can lock the session: not a session without a seat (SSH) nor a
+// text console, which have no screen locker. A terminal inside the desktop is no session of its
+// own, so it is locked and ended with the desktop session.
+func lockable(s Session) bool { return s.Seat != "" && s.Type != "tty" }
+
+// lock locks the lockable sessions that are not locked.
 func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session) {
 	for _, s := range sessions {
-		if s.Seat == "" || s.LockedHint {
+		if !lockable(s) || s.LockedHint {
 			continue
 		}
 		log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("locking session")

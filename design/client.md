@@ -104,22 +104,31 @@ Decided with the user on 2026-12-29 (T8).
   or "Screen time ends at 17:00" (a window closing, or a grant that lifts it ending, is found by
   asking the status at the next change, and at the ones after it while use stays allowed, up to 8
   steps). Sent thresholds are kept in memory: after a restart a warning may come again.
-- **Out of time or outside a window:** on the first tick, all seat sessions of the uid that are
-  not locked are locked (`LockSession`) and the uid gets a notice that says when it is logged out.
-  Sessions without a seat (SSH) can't be locked and only get the message. The time is remembered
-  (monotonic, in memory). A seat session unlocked while the uid is still not allowed is locked
-  again on the next tick; on a desktop that does not set `LockedHint` the lock is therefore
-  requested again every tick. Once the grace minutes have passed and the uid is still not
-  allowed, all its sessions are terminated. If time comes back first (extra minutes, a window
-  opens), nothing more happens and the mark is cleared; running out again starts a new grace
-  period.
+- **Out of time or outside a window:** on the first tick, all lockable sessions of the uid that
+  are not locked are locked (`LockSession`) and each session gets a notice. Lockable means a
+  logind session on a seat that is not of type `tty`: the desktop. A text console and SSH sessions
+  can't be locked and only get the message. A terminal inside the desktop (Konsole) is no logind
+  session; it belongs to the desktop session and is never ended on its own. The time is remembered
+  (monotonic, in memory). A desktop session unlocked while the uid is still not allowed is locked
+  again on the next tick (so within a second); on a desktop that does not set `LockedHint` the
+  lock is therefore requested again every tick.
+- **Logging out after the grace minutes:** text console and SSH sessions are always terminated
+  once the grace minutes have passed and the uid is still not allowed, with the TTY messages.
+  Desktop sessions are terminated only if the child's "log out after the grace period" setting
+  (`logout_after_grace`, off by default) is on; otherwise they stay locked, and locked again, as
+  long as no time is left, and the client never ends them on its own. If time comes back first
+  (extra minutes, a window opens), nothing more happens and the mark is cleared; running out
+  again starts a new grace period.
 - **The grace period is per uid and budget day, not per login:** the mark stays while the uid is
   not allowed, with sessions or without. Logging out and in again does not renew it, and a login
-  after it has run out is locked, told and logged out at once. The mark goes when the uid is
-  allowed again, becomes unmanaged, or a new budget day starts. Every new session of a uid out of
-  time gets its own notice, once. A restart of the client starts the grace period again.
+  after it has run out is locked and told, and with logging out on also ended at once. The mark
+  goes when the uid is allowed again, becomes unmanaged, or a new budget day starts. Every new
+  session of a uid out of time gets its own notice, once: "You will be logged out in N minutes"
+  (or "You are being logged out" once the grace period is over) for a session that will really be
+  ended, "Screen time is over. The screen stays locked." for a desktop session when logging out
+  is off. A restart of the client starts the grace period again.
 - **Commands:** only for managed uids (others are ignored, logged at debug). "lock now" locks the
-  seat sessions once (the child may unlock if time is left: it is a lock, not a limit); "log out
+  lockable sessions once (the child may unlock if time is left: it is a lock, not a limit); "log out
   now" terminates all the uid's sessions at once.
 - **Notifications:** a graphical session (x11, wayland, mir) gets one desktop notification per
   uid, urgency critical for the out-of-time notice. The root service runs

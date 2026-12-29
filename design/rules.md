@@ -36,8 +36,17 @@ idle detection in v1.
 
 1. Warnings beforehand, at configurable times (default 10 and 2 minutes left): a desktop
    notification on KDE, a `wall`-style message on a TTY or over SSH.
-2. The session is locked.
-3. After a grace period (default 10 minutes) it is logged out.
+2. The session is locked, and locked again if the child unlocks it, as long as no time is left
+   (the client checks every second).
+3. After a grace period (default 10 minutes) the session is logged out, but only where that is
+   needed or wanted:
+   - **Desktop sessions** only if the parent turned on "Log out after the grace period" for the
+     child (off by default). Otherwise they just stay locked, and a new desktop login while out of
+     time is locked, not ended. No kiosk lockdown: the child is trusted to some extent.
+   - **Text console and SSH sessions** can't be locked, so they are always logged out after the
+     grace period. A terminal inside the desktop belongs to the desktop session.
+
+"Log out now" from the web page is an explicit parent action and ends all sessions.
 
 New logins are refused by the login check.
 

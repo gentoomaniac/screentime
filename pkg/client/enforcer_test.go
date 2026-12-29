@@ -63,7 +63,7 @@ var (
 )
 
 // managed is a user with a budget of 120 minutes every day, of which minutesLeft are left, the
-// default warnings and a grace period of 10 minutes.
+// default warnings and a grace period of 10 minutes, after which desktop sessions are logged out.
 func managed(minutesLeft int) *UserState {
 	return &UserState{
 		Rules:       UserRules{TimeZone: "UTC"},
@@ -74,11 +74,12 @@ func managed(minutesLeft int) *UserState {
 				Allowed:       make([][]rules.Window, 7),
 				Denied:        make([][]rules.Window, 7),
 			},
-			WarningMinutes: []int{10, 2},
-			GraceMinutes:   10,
-			BudgetDay:      day,
-			MinutesLeft:    minutesLeft,
-			ServerTime:     noon,
+			WarningMinutes:   []int{10, 2},
+			GraceMinutes:     10,
+			LogoutAfterGrace: true,
+			BudgetDay:        day,
+			MinutesLeft:      minutesLeft,
+			ServerTime:       noon,
 		},
 	}
 }
@@ -261,7 +262,7 @@ func TestEnforcerOnlyMessagesSessionsWithoutSeat(t *testing.T) {
 	e.wantCalls("tty /dev/pts/3: screentime: " + overNotice)
 }
 
-func TestEnforcerLocksEveryTextConsoleAndGraphicalSeatSession(t *testing.T) {
+func TestEnforcerLocksEveryGraphicalSeatSessionButNotTheTextConsole(t *testing.T) {
 	e := newEnforcerTest(t)
 	e.setLeft(0)
 	console := Session{ID: "5", UID: 1000, Class: "user", Seat: "seat0", Type: "tty", TTY: "tty3"}
@@ -271,7 +272,7 @@ func TestEnforcerLocksEveryTextConsoleAndGraphicalSeatSession(t *testing.T) {
 
 	e.tick()
 	e.wantCalls(
-		"lock 1", "lock 5", "lock 6",
+		"lock 1", "lock 6",
 		"notify 1000 critical=true: "+overNotice,
 		"tty tty3: screentime: "+overNotice,
 	)
@@ -518,4 +519,92 @@ func TestEnforcerLogOutCommandWithoutSessionsDoesNothing(t *testing.T) {
 
 	e.tick()
 	e.wantCalls()
+}
+
+const stayNotice = "Screen time is over. The screen stays locked."
+
+// keepLocked is the default of a child: desktop sessions are locked, never ended.
+func (e *enforcerTest) keepLocked() { e.user(1000).Answer.LogoutAfterGrace = false }
+
+func TestEnforcerOnlyLocksDesktopSessionsWhenLogoutIsOff(t *testing.T) {
+	e := newEnforcerTest(t)
+	e.keepLocked()
+	e.setLeft(0)
+	e.source.set(plasma)
+
+	e.tick()
+	e.wantCalls("lock 1", "notify 1000 critical=true: "+stayNotice)
+	e.source.set(plasma) // unlocked again, locked again
+	e.tick()
+	e.wantCalls("lock 1")
+	e.source.set(locked(plasma))
+	e.elapse(time.Hour)
+	e.wantCalls()
+
+	e.source.set(plasma)
+	e.tick()
+	e.wantCalls("lock 1")
+}
+
+func TestEnforcerLocksANewDesktopLoginWhenLogoutIsOffAfterTheGracePeriod(t *testing.T) {
+	e := newEnforcerTest(t)
+	e.keepLocked()
+	e.setLeft(0)
+	e.source.set(locked(plasma))
+	e.tick()
+	e.wantCalls("notify 1000 critical=true: " + stayNotice)
+	e.elapse(10 * time.Minute)
+	e.source.set()
+	e.elapse(time.Minute)
+
+	login := Session{ID: "7", UID: 1000, Class: "user", Seat: "seat0", Type: "wayland", Active: true}
+	e.source.set(login)
+	e.tick()
+	e.wantCalls("lock 7", "notify 1000 critical=true: "+stayNotice)
+	e.source.set(locked(login))
+	e.elapse(time.Minute)
+	e.wantCalls()
+}
+
+func TestEnforcerEndsSessionsThatCantBeLockedAfterTheGracePeriodWhenLogoutIsOff(t *testing.T) {
+	e := newEnforcerTest(t)
+	e.keepLocked()
+	e.setLeft(0)
+	console := Session{ID: "5", UID: 1000, Class: "user", Seat: "seat0", Type: "tty", TTY: "tty3"}
+	e.source.set(plasma, sshPty, console)
+
+	e.tick()
+	e.wantCalls(
+		"lock 1",
+		"notify 1000 critical=true: "+stayNotice,
+		"tty /dev/pts/3: screentime: "+overNotice,
+		"tty tty3: screentime: "+overNotice,
+	)
+	e.source.set(locked(plasma), sshPty, console)
+	e.elapse(10*time.Minute - testTick)
+	e.wantCalls()
+	e.elapse(testTick)
+	e.wantCalls("terminate 2", "terminate 5")
+}
+
+func TestEnforcerEndsAConsoleSessionAfterTheGracePeriodWhenLogoutIsOn(t *testing.T) {
+	e := newEnforcerTest(t)
+	e.setLeft(0)
+	console := Session{ID: "5", UID: 1000, Class: "user", Seat: "seat0", Type: "tty", TTY: "tty3"}
+	e.source.set(console)
+
+	e.tick()
+	e.wantCalls("tty tty3: screentime: " + overNotice)
+	e.elapse(10 * time.Minute)
+	e.wantCalls("terminate 5")
+}
+
+func TestEnforcerLogOutNowEndsEverythingWhenLogoutIsOff(t *testing.T) {
+	e := newEnforcerTest(t)
+	e.keepLocked()
+	e.source.set(plasma, sshPty)
+	e.commands = []PendingCommand{{UID: 1000, Command: screentimev1.Command_COMMAND_LOG_OUT_NOW}}
+
+	e.tick()
+	e.wantCalls("terminate 1", "terminate 2")
 }

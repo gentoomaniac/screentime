@@ -158,6 +158,7 @@ func TestPollStoresAnswer(t *testing.T) {
 	state := loginState(day, 100)
 	state.Windows[2].Allowed = []*screentimev1.TimeWindow{{StartMinute: 540, EndMinute: 1200}}
 	state.Windows[2].Denied = []*screentimev1.TimeWindow{{StartMinute: 600, EndMinute: 660}}
+	state.LogoutAfterGrace = true
 	p.script(answerOf(1000, state))
 
 	p.mustPoll(t)
@@ -171,6 +172,7 @@ func TestPollStoresAnswer(t *testing.T) {
 		},
 		WarningMinutes:      []int{10, 2},
 		GraceMinutes:        10,
+		LogoutAfterGrace:    true,
 		BudgetDay:           day,
 		MinutesLeft:         100,
 		ServerTime:          noon,

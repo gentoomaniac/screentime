@@ -14,6 +14,9 @@ type Answer struct {
 	Rules          rules.RuleSet `json:"rules"`
 	WarningMinutes []int         `json:"warning_minutes"`
 	GraceMinutes   int           `json:"grace_minutes"`
+	// LogoutAfterGrace ends desktop sessions after the grace period; if not, they only stay
+	// locked. Sessions that can't be locked are ended either way.
+	LogoutAfterGrace bool `json:"logout_after_grace"`
 	// BudgetDay is the budget day MinutesLeft is for, as of ServerTime.
 	BudgetDay   string    `json:"budget_day"`
 	MinutesLeft int       `json:"minutes_left"`
@@ -35,11 +38,12 @@ func answerFromProto(login *screentimev1.LoginState, serverTime time.Time) (Answ
 			ResetMinute:   int(login.GetResetMinute()),
 			BudgetMinutes: intsFromProto(login.GetBudgetMinutes()),
 		},
-		WarningMinutes: intsFromProto(login.GetWarningMinutes()),
-		GraceMinutes:   int(login.GetGraceMinutes()),
-		BudgetDay:      login.GetBudgetDay(),
-		MinutesLeft:    int(login.GetMinutesLeft()),
-		ServerTime:     serverTime,
+		WarningMinutes:   intsFromProto(login.GetWarningMinutes()),
+		GraceMinutes:     int(login.GetGraceMinutes()),
+		LogoutAfterGrace: login.GetLogoutAfterGrace(),
+		BudgetDay:        login.GetBudgetDay(),
+		MinutesLeft:      int(login.GetMinutesLeft()),
+		ServerTime:       serverTime,
 	}
 	if login.GetGrantUntil() != nil {
 		answer.Grant = rules.Grant{Until: login.GetGrantUntil().AsTime(), Counts: login.GetGrantCounts()}
