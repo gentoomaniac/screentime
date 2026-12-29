@@ -63,6 +63,7 @@ func TestEvaluate(t *testing.T) {
 		rules        RuleSet
 		now          string
 		used, extra  int
+		grant        Grant
 		want         Status
 		wantNextTime string
 	}{
@@ -339,13 +340,98 @@ func TestEvaluate(t *testing.T) {
 			want:         Status{BudgetDay: "2026-10-25", BudgetWeekday: time.Sunday, Allowed: true, MinutesLeft: 70},
 			wantNextTime: "2026-10-25T03:50:00+01:00",
 		},
+		{
+			name:         "grant lifts a closed allowed window until it ends",
+			rules:        rulesWith(func(rs *RuleSet) { rs.Allowed[tue] = []Window{{hours(16), hours(18)}} }),
+			now:          "2026-12-29T10:00:00+01:00",
+			used:         30,
+			grant:        Grant{Until: at(t, "2026-12-29T11:00:00+01:00"), Counts: true},
+			want:         Status{BudgetDay: "2026-12-29", BudgetWeekday: time.Tuesday, Allowed: true, MinutesLeft: 90, GrantActive: true, GrantCounts: true},
+			wantNextTime: "2026-12-29T11:00:00+01:00",
+		},
+		{
+			name:         "grant ending inside a denied window it lifts",
+			rules:        rulesWith(func(rs *RuleSet) { rs.Denied[tue] = []Window{{hours(9), hours(12)}} }),
+			now:          "2026-12-29T10:00:00+01:00",
+			grant:        Grant{Until: at(t, "2026-12-29T10:30:00+01:00"), Counts: true},
+			want:         Status{BudgetDay: "2026-12-29", BudgetWeekday: time.Tuesday, Allowed: true, MinutesLeft: 120, GrantActive: true, GrantCounts: true},
+			wantNextTime: "2026-12-29T10:30:00+01:00",
+		},
+		{
+			name:         "grant ending before the allowed window closes is the next change",
+			rules:        rulesWith(func(rs *RuleSet) { rs.Allowed[tue] = []Window{{hours(10), hours(10) + 20}} }),
+			now:          "2026-12-29T10:00:00+01:00",
+			grant:        Grant{Until: at(t, "2026-12-29T10:15:00+01:00"), Counts: true},
+			want:         Status{BudgetDay: "2026-12-29", BudgetWeekday: time.Tuesday, Allowed: true, MinutesLeft: 120, GrantActive: true, GrantCounts: true},
+			wantNextTime: "2026-12-29T10:15:00+01:00",
+		},
+		{
+			name:         "grant that has ended is ignored",
+			rules:        rulesWith(func(rs *RuleSet) { rs.Allowed[tue] = []Window{{hours(16), hours(18)}} }),
+			now:          "2026-12-29T10:00:00+01:00",
+			grant:        Grant{Until: at(t, "2026-12-29T10:00:00+01:00")},
+			want:         Status{BudgetDay: "2026-12-29", BudgetWeekday: time.Tuesday, Reason: ReasonOutsideAllowedWindow, MinutesLeft: 120},
+			wantNextTime: "2026-12-29T16:00:00+01:00",
+		},
+		{
+			name:         "counting grant with an empty budget is not allowed",
+			rules:        rulesWith(func(rs *RuleSet) { rs.Allowed[tue] = []Window{{hours(16), hours(18)}} }),
+			now:          "2026-12-29T10:00:00+01:00",
+			used:         120,
+			grant:        Grant{Until: at(t, "2026-12-29T11:00:00+01:00"), Counts: true},
+			want:         Status{BudgetDay: "2026-12-29", BudgetWeekday: time.Tuesday, Reason: ReasonBudgetUsedUp, GrantActive: true, GrantCounts: true},
+			wantNextTime: "2026-12-29T11:00:00+01:00",
+		},
+		{
+			name:         "non-counting grant with an empty budget is allowed",
+			rules:        rulesWith(func(rs *RuleSet) { rs.Allowed[tue] = []Window{{hours(16), hours(18)}} }),
+			now:          "2026-12-29T10:00:00+01:00",
+			used:         120,
+			grant:        Grant{Until: at(t, "2026-12-29T11:00:00+01:00")},
+			want:         Status{BudgetDay: "2026-12-29", BudgetWeekday: time.Tuesday, Allowed: true, GrantActive: true},
+			wantNextTime: "2026-12-29T11:00:00+01:00",
+		},
+		{
+			name:         "non-counting grant reports the real budget and does not run it down",
+			rules:        rulesWith(nil),
+			now:          "2026-12-29T10:00:00+01:00",
+			used:         100,
+			grant:        Grant{Until: at(t, "2026-12-29T12:00:00+01:00")},
+			want:         Status{BudgetDay: "2026-12-29", BudgetWeekday: time.Tuesday, Allowed: true, MinutesLeft: 20, GrantActive: true},
+			wantNextTime: "2026-12-29T12:00:00+01:00",
+		},
+		{
+			name:         "grant across the reset: the reset is the next change",
+			rules:        rulesWith(func(rs *RuleSet) { rs.ResetMinute = hours(4) }),
+			now:          "2026-12-29T03:30:00+01:00",
+			used:         120,
+			grant:        Grant{Until: at(t, "2026-12-29T05:00:00+01:00")},
+			want:         Status{BudgetDay: "2026-12-28", BudgetWeekday: time.Monday, Allowed: true, GrantActive: true},
+			wantNextTime: "2026-12-29T04:00:00+01:00",
+		},
+		{
+			name:         "grant over the spring forward gap: the clock jump is the next change",
+			rules:        rulesWith(func(rs *RuleSet) { rs.Allowed[sun] = []Window{{hours(10), hours(12)}} }),
+			now:          "2026-03-29T01:30:00+01:00",
+			grant:        Grant{Until: at(t, "2026-03-29T03:30:00+02:00"), Counts: true},
+			want:         Status{BudgetDay: "2026-03-29", BudgetWeekday: time.Sunday, Allowed: true, MinutesLeft: 120, GrantActive: true, GrantCounts: true},
+			wantNextTime: "2026-03-29T03:00:00+02:00",
+		},
+		{
+			name:         "grant ending in the repeated hour after fall back",
+			rules:        rulesWith(func(rs *RuleSet) { rs.Allowed[sun] = []Window{{hours(10), hours(12)}} }),
+			now:          "2026-10-25T02:30:00+01:00",
+			grant:        Grant{Until: at(t, "2026-10-25T02:40:00+01:00")},
+			want:         Status{BudgetDay: "2026-10-25", BudgetWeekday: time.Sunday, Allowed: true, MinutesLeft: 120, GrantActive: true},
+			wantNextTime: "2026-10-25T02:40:00+01:00",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.want.NextChange = at(t, tt.wantNextTime)
 			got, err := Evaluate(Input{
 				Rules: tt.rules, Location: stockholm, Now: at(t, tt.now),
-				UsedMinutes: tt.used, ExtraMinutes: tt.extra,
+				UsedMinutes: tt.used, ExtraMinutes: tt.extra, Grant: tt.grant,
 			})
 			if err != nil {
 				t.Fatal(err)

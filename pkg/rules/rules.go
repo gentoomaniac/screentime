@@ -42,6 +42,15 @@ type Input struct {
 	// UsedMinutes is the total used on the current budget day; ExtraMinutes the parent's top-up.
 	UsedMinutes  int
 	ExtraMinutes int
+	// Grant is the parent's unlock for a time span; the zero value is none.
+	Grant Grant
+}
+
+// Grant unlocks the login while Now is before Until: the windows don't apply. Unless Counts is
+// set, the budget doesn't apply either (and the caller doesn't count the time used).
+type Grant struct {
+	Until  time.Time
+	Counts bool
 }
 
 // Reason says why use is not allowed. When several apply, the first of these wins.
@@ -62,7 +71,11 @@ type Status struct {
 	BudgetWeekday time.Weekday
 	Allowed       bool
 	Reason        Reason
-	MinutesLeft   int
+	// MinutesLeft is the real budget left; a grant that doesn't count leaves it unchanged.
+	MinutesLeft int
+	// GrantActive says a grant lifts the rules now, GrantCounts that its time counts to the budget.
+	GrantActive bool
+	GrantCounts bool
 	// NextChange is the next moment to ask again: a window opens or closes, the budget runs out
 	// if use continues from now, or a new budget day starts. It can come earlier than the real
 	// change (it never skips past midnight or a clock change), never later.
@@ -165,17 +178,25 @@ func Evaluate(in Input) (Status, error) {
 		BudgetDay:     budgetDate.Format(time.DateOnly),
 		BudgetWeekday: budgetWeekday,
 		MinutesLeft:   minutesLeft,
+		GrantActive:   now.Before(in.Grant.Until),
+		GrantCounts:   in.Grant.Counts,
+	}
+	budgetApplies := !status.GrantActive || status.GrantCounts
+	if status.GrantActive {
+		nextChange = earliest(nextChange, in.Grant.Until, now)
 	}
 	switch {
-	case inDeniedWindow:
+	case inDeniedWindow && !status.GrantActive:
 		status.Reason = ReasonDeniedWindow
-	case !inAllowedWindow:
+	case !inAllowedWindow && !status.GrantActive:
 		status.Reason = ReasonOutsideAllowedWindow
-	case minutesLeft == 0:
+	case minutesLeft == 0 && budgetApplies:
 		status.Reason = ReasonBudgetUsedUp
 	default:
 		status.Allowed = true
-		nextChange = earliest(nextChange, now.Add(time.Duration(minutesLeft)*time.Minute), now)
+		if budgetApplies {
+			nextChange = earliest(nextChange, now.Add(time.Duration(minutesLeft)*time.Minute), now)
+		}
 	}
 	status.NextChange = nextChange
 	return status, nil
