@@ -1,0 +1,14 @@
+post_install() {
+  echo "==> screentime: read /usr/share/doc/screentime/install.md to set up the server and the client."
+  echo "==> The PAM login check is a manual step: /usr/share/doc/screentime/pam.md. Read it before"
+  echo "==> editing /etc/pam.d."
+}
+
+post_upgrade() {
+  post_install
+}
+
+pre_remove() {
+  echo "==> screentime: remove the screentime lines from /etc/pam.d/* first, if you added them"
+  echo "==> (pam.md). With the binary gone the check fails and the children can't log in."
+}

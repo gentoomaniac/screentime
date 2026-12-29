@@ -1,0 +1,39 @@
+# Maintainer: Marco Siebecke <marco@siebecke.se>
+pkgname=screentime
+pkgver=0.1.0 # placeholder until the first release tag
+pkgrel=1
+pkgdesc="Screen time limits for children's Linux accounts, shared across computers"
+arch=('x86_64' 'aarch64')
+url="https://github.com/gentoomaniac/screentime"
+license=('MIT')
+depends=('systemd' 'pam' 'util-linux')
+optdepends=('sudo: lets the client show which children have admin rights')
+makedepends=('go')
+# No backup=: the package installs no file under /etc/screentime (an example config with a made-up
+# token would make the client poll nonsense). The config is written by hand, see docs/install.md.
+install=screentime.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# No release exists yet, so there is no checksum to write. Run `updpkgsums` after tagging.
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  export CGO_ENABLED=0
+  export GOFLAGS="-trimpath -buildmode=pie -mod=readonly -modcacherw"
+  local ldflags="-s -w -X main.version=$pkgver -X main.commit=v$pkgver -X main.builtBy=makepkg"
+  for bin in screentime-server screentime-client; do
+    go build -ldflags "$ldflags -X main.binName=$bin" -o "build/$bin" "./cmd/$bin"
+  done
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 -t "$pkgdir/usr/bin" build/screentime-server build/screentime-client
+
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" packaging/systemd/*.service
+  install -Dm644 packaging/systemd/screentime.sysusers "$pkgdir/usr/lib/sysusers.d/screentime.conf"
+
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/examples" packaging/examples/*
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/install.md docs/pam.md
+  # There is no LICENSE file in the repository yet (goreleaser says MIT): install it here once there is.
+}
