@@ -450,3 +450,26 @@ func TestLoadLocationNamed(t *testing.T) {
 		t.Error("LoadLocation accepted an unknown zone")
 	}
 }
+
+func TestPollStoresOvertimeAndNeverLowersIt(t *testing.T) {
+	e := newEnv(t)
+	e.link("desktop", 1000, nil)
+	e.link("laptop", 1001, nil)
+
+	e.poll("desktop", &screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 30, OvertimeMinutes: 5})
+	e.poll("desktop", &screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 31, OvertimeMinutes: 3})
+	e.poll("laptop",
+		&screentimev1.LoginReport{Uid: 1001, BudgetDay: "2026-12-28", UsedMinutes: 20, OvertimeMinutes: 4},
+		&screentimev1.LoginReport{Uid: 1001, BudgetDay: "2026-12-29", UsedMinutes: 20, OvertimeMinutes: 2})
+
+	e.inTx(func(tx *store.Tx) error {
+		got, err := tx.OvertimeMinutes(e.anna.ID, "2026-12-01", "2026-12-31")
+		if err != nil {
+			return err
+		}
+		if diff := cmp.Diff(map[string]int{"2026-12-28": 4, "2026-12-29": 7}, got); diff != "" {
+			t.Errorf("overtime differs (-want +got):\n%s", diff)
+		}
+		return nil
+	})
+}

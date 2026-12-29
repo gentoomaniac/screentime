@@ -73,6 +73,8 @@ var migrations = []string{`
 	);
 `, `
 	ALTER TABLE children ADD COLUMN logout_after_grace INTEGER NOT NULL DEFAULT 0;
+`, `
+	ALTER TABLE usage ADD COLUMN overtime_minutes INTEGER NOT NULL DEFAULT 0; -- part of minutes used while not allowed
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

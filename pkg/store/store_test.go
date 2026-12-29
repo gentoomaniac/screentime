@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
 	"github.com/gentoomaniac/screentime/pkg/rules"
 )
@@ -357,7 +359,7 @@ func TestUnlinkLoginAndRemoveComputerDeleteTheirRows(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if err := tx.RecordReport(login.ID, "2026-12-29", 5, false, time.Unix(0, 0)); err != nil {
+			if err := tx.RecordReport(login.ID, "2026-12-29", 5, 3, false, time.Unix(0, 0)); err != nil {
 				return err
 			}
 			logins = append(logins, login)
@@ -391,6 +393,10 @@ func TestUnlinkLoginAndRemoveComputerDeleteTheirRows(t *testing.T) {
 		if err != nil || used != 5 {
 			t.Errorf("used = %d, %v; want 5 from the laptop's login only", used, err)
 		}
+		overtime, err := tx.OvertimeMinutes(anna.ID, "2026-12-29", "2026-12-29")
+		if diff := cmp.Diff(map[string]int{"2026-12-29": 3}, overtime); err != nil || diff != "" {
+			t.Errorf("overtime differs (-want +got), %v:\n%s", err, diff)
+		}
 		return nil
 	})
 	if err != nil {
@@ -404,10 +410,13 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Take the database back to the schema before the setting, with a child in it.
+	// Take the database back to the schema before the setting (the first three migrations), with a
+	// child in it. Columns added since are dropped too, so their migrations can run again: a later
+	// migration has to add its undoing to this list, and the version number below stays at 3.
 	for _, statement := range []string{
+		"ALTER TABLE usage DROP COLUMN overtime_minutes",
 		"ALTER TABLE children DROP COLUMN logout_after_grace",
-		fmt.Sprintf("PRAGMA user_version = %d", len(migrations)-1),
+		"PRAGMA user_version = 3",
 		`INSERT INTO children (name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes)
 		 VALUES ('Old', 0, '[120,120,120,120,120,120,120]', '[[],[],[],[],[],[],[]]', '[[],[],[],[],[],[],[]]', '[10]', 10)`,
 	} {
@@ -442,6 +451,72 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 		}
 		if !stored.LogoutAfterGrace {
 			t.Error("LogoutAfterGrace after UpdateChild(true) = false, want true")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOvertimeIsSummedPerBudgetDayAndNeverLowered(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		anna, err := tx.AddChild("Anna")
+		if err != nil {
+			return err
+		}
+		ben, err := tx.AddChild("Ben")
+		if err != nil {
+			return err
+		}
+		if _, _, err := tx.AddComputer("desk"); err != nil {
+			return err
+		}
+		login := func(child string, uid uint32) Login {
+			l, err := tx.LinkLogin(child, "desk", uid, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return l
+		}
+		annaFirst, annaSecond, benOnly := login("Anna", 1000), login("Anna", 1001), login("Ben", 1002)
+		for _, r := range []struct {
+			login            Login
+			day              string
+			minutes, overdue int
+		}{
+			{annaFirst, "2026-12-27", 50, 9},
+			{annaFirst, "2026-12-28", 50, 0},
+			{annaFirst, "2026-12-29", 50, 4},
+			{annaFirst, "2026-12-29", 60, 2}, // a lower overtime report changes nothing
+			{annaSecond, "2026-12-29", 10, 5},
+			{benOnly, "2026-12-29", 10, 7},
+			{annaFirst, "2027-01-05", 10, 11}, // from a clock in the future
+		} {
+			if err := tx.RecordReport(r.login.ID, r.day, r.minutes, r.overdue, false, time.Unix(0, 0)); err != nil {
+				return err
+			}
+		}
+
+		got, err := tx.OvertimeMinutes(anna.ID, "2026-12-28", "2026-12-30")
+		if err != nil {
+			return err
+		}
+		// 2026-12-27 is before the first day asked for, 2026-12-28 had none, 2027-01-05 is after the last.
+		if diff := cmp.Diff(map[string]int{"2026-12-29": 9}, got); diff != "" {
+			t.Errorf("Anna's overtime differs (-want +got):\n%s", diff)
+		}
+		got, err = tx.OvertimeMinutes(ben.ID, "2026-12-01", "2026-12-31")
+		if err != nil {
+			return err
+		}
+		if diff := cmp.Diff(map[string]int{"2026-12-29": 7}, got); diff != "" {
+			t.Errorf("Ben's overtime differs (-want +got):\n%s", diff)
 		}
 		return nil
 	})

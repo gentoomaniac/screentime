@@ -69,7 +69,9 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
 - **Login:** a uid on a computer, linked to a child; optionally an own budget per weekday, in
   which case it doesn't count toward the child's shared budget (windows and reset still come from
   the child). It also holds the admin flag and when the client last reported it.
-- **Usage:** per login and budget day, the total minutes; a lower report never replaces a higher.
+- **Usage:** per login and budget day, the total minutes and the part of them used while the login
+  was not allowed to be used ("overtime", T13); a lower report never replaces a higher, for each of
+  the two.
 - **Extra minutes:** per child and budget day. They add to the **shared budget only**: a login
   with an own budget doesn't get them in v1.
 - **Grant:** one row per child (end, counts or not); a new one replaces it, an ended one is

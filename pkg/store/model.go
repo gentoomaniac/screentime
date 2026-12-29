@@ -295,14 +295,16 @@ func (tx *Tx) ChildByID(id int64) (Child, error) {
 	return child, err
 }
 
-// RecordReport stores a login's report: the total for the budget day (keeping the larger of the
-// old and new value, so a late or repeated report changes nothing), the admin flag and when it was
-// seen.
-func (tx *Tx) RecordReport(loginID int64, budgetDay string, minutes int, isAdmin bool, now time.Time) error {
+// RecordReport stores a login's report: the totals for the budget day, of the minutes used and of
+// those of them used while not allowed (each keeping the larger of the old and new value, so a
+// late or repeated report changes nothing), the admin flag and when it was seen.
+func (tx *Tx) RecordReport(loginID int64, budgetDay string, minutes, overtimeMinutes int, isAdmin bool, now time.Time) error {
 	_, err := tx.tx.ExecContext(tx.ctx, `
-		INSERT INTO usage (login_id, budget_day, minutes) VALUES (?, ?, ?)
-		ON CONFLICT (login_id, budget_day) DO UPDATE SET minutes = max(minutes, excluded.minutes)`,
-		loginID, budgetDay, minutes)
+		INSERT INTO usage (login_id, budget_day, minutes, overtime_minutes) VALUES (?, ?, ?, ?)
+		ON CONFLICT (login_id, budget_day) DO UPDATE SET
+			minutes = max(minutes, excluded.minutes),
+			overtime_minutes = max(overtime_minutes, excluded.overtime_minutes)`,
+		loginID, budgetDay, minutes, overtimeMinutes)
 	if err != nil {
 		return err
 	}
@@ -327,6 +329,31 @@ func (tx *Tx) UsedMinutes(login Login, budgetDay string) (int, error) {
 			login.ChildID, budgetDay).Scan(&used)
 	}
 	return used, err
+}
+
+// OvertimeMinutes is what all the child's logins used while not allowed, per budget day from
+// firstBudgetDay to lastBudgetDay, both included; days without any are absent. The last day keeps
+// out what a client with a clock in the future reported.
+func (tx *Tx) OvertimeMinutes(childID int64, firstBudgetDay, lastBudgetDay string) (map[string]int, error) {
+	rows, err := tx.tx.QueryContext(tx.ctx, `
+		SELECT u.budget_day, SUM(u.overtime_minutes) FROM usage u JOIN logins l ON l.id = u.login_id
+		WHERE l.child_id = ? AND u.budget_day BETWEEN ? AND ?
+		GROUP BY u.budget_day HAVING SUM(u.overtime_minutes) > 0`,
+		childID, firstBudgetDay, lastBudgetDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	overtime := map[string]int{}
+	for rows.Next() {
+		var day string
+		var minutes int
+		if err := rows.Scan(&day, &minutes); err != nil {
+			return nil, err
+		}
+		overtime[day] = minutes
+	}
+	return overtime, rows.Err()
 }
 
 // AddExtraMinutes tops up the child's shared budget for one budget day.

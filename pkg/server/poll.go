@@ -58,7 +58,7 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 			if _, err := time.Parse(time.DateOnly, report.BudgetDay); err != nil {
 				return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("uid %d: budget day %q: %w", report.Uid, report.BudgetDay, err))
 			}
-			err := tx.RecordReport(logins[index].ID, report.BudgetDay, int(report.UsedMinutes), report.IsAdmin, now)
+			err := tx.RecordReport(logins[index].ID, report.BudgetDay, int(report.UsedMinutes), int(report.OvertimeMinutes), report.IsAdmin, now)
 			if err != nil {
 				return err
 			}
