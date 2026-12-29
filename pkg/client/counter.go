@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"maps"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -40,6 +41,8 @@ type Counter struct {
 	clock  Clock
 	tick   time.Duration
 
+	// mu guards state, which the poller reads and changes while Run counts.
+	mu       sync.Mutex
 	state    State
 	sessions []Session
 	lastMono time.Duration
@@ -59,13 +62,47 @@ func NewCounter(source SessionSource, clock Clock, state State, tick time.Durati
 	}
 }
 
-// State returns a copy of the counted state.
+// State returns a copy of the counted state. Answers are never changed once stored, only
+// replaced, so copies share them.
 func (c *Counter) State() State {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	copied := State{Version: c.state.Version, Users: make(map[uint32]*UserState, len(c.state.Users))}
 	for uid, user := range c.state.Users {
-		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds)}
+		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), Answer: user.Answer}
 	}
 	return copied
+}
+
+// SetAnswer stores the server's answer for uid, with the time zone it was given in.
+func (c *Counter) SetAnswer(uid uint32, timeZone string, answer Answer) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	user := c.user(uid)
+	user.Answer = &answer
+	user.Rules = UserRules{ResetMinute: answer.Rules.ResetMinute, TimeZone: timeZone}
+}
+
+// ClearAnswer makes uid unmanaged: no limits until an answer includes it again.
+func (c *Counter) ClearAnswer(uid uint32) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if user := c.state.Users[uid]; user != nil {
+		user.Answer = nil
+	}
+}
+
+// user returns the state of uid, adding it if the user is new. The caller holds mu.
+func (c *Counter) user(uid uint32) *UserState {
+	user := c.state.Users[uid]
+	if user == nil {
+		user = &UserState{}
+		c.state.Users[uid] = user
+	}
+	if user.UsedSeconds == nil {
+		user.UsedSeconds = map[string]int64{}
+	}
+	return user
 }
 
 // Run counts until ctx ends, saving the state to statePath regularly and at the end.
@@ -114,6 +151,8 @@ func (c *Counter) refresh(ctx context.Context) {
 
 // accrue adds the time since the last call to every counting user.
 func (c *Counter) accrue() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	mono := c.clock.Mono()
 	elapsed := mono - c.lastMono
 	c.lastMono = mono
@@ -134,14 +173,7 @@ func (c *Counter) accrue() {
 		return !ok
 	})
 	for uid := range counting {
-		user := c.state.Users[uid]
-		if user == nil {
-			user = &UserState{}
-			c.state.Users[uid] = user
-		}
-		if user.UsedSeconds == nil {
-			user.UsedSeconds = map[string]int64{}
-		}
+		user := c.user(uid)
 		day := budgetDay(wall, user.Rules, uid)
 		c.carry[uid] += elapsed
 		whole := c.carry[uid].Truncate(time.Second)

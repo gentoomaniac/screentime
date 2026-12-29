@@ -18,7 +18,7 @@ import (
 const stateVersion = 1
 
 // UserRules is what the client knows of a user's rules, enough to find the budget day. The
-// polling code fills it from the server's answer; until then the zero value stands for a reset
+// server's answer fills it; until then the zero value stands for a reset
 // at 00:00 in the local time zone.
 type UserRules struct {
 	ResetMinute int `json:"reset_minute"`
@@ -45,6 +45,9 @@ type UserState struct {
 	// UsedSeconds is the time counted per budget day ("YYYY-MM-DD"); only the current and the
 	// previous budget day are kept.
 	UsedSeconds map[string]int64 `json:"used_seconds"`
+	// Answer is the server's last answer for this user. Nil means unmanaged: no limits, because
+	// the server never named the user, or no longer does.
+	Answer *Answer `json:"answer,omitempty"`
 }
 
 // State is everything the client keeps on disk, by uid.
