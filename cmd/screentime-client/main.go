@@ -1,27 +1,24 @@
+// Command screentime-client is the client side of screentime, see design/client.md.
 package main
 
 import (
 	"github.com/alecthomas/kong"
-	"github.com/rs/zerolog/log"
 
 	gocli "github.com/gentoomaniac/screentime/pkg/cli"
 	"github.com/gentoomaniac/screentime/pkg/logging"
-	"github.com/gentoomaniac/screentime/pkg/screentime"
 )
 
+// Set by goreleaser at build time.
 var (
 	version = "unknown"
 	commit  = "unknown"
-	binName = "unknown"
+	binName = "screentime-client"
 	builtBy = "unknown"
 	date    = "unknown"
 )
 
 var cli struct {
 	logging.LoggingConfig
-
-	Foo struct{} `cmd:"" help:"FooBar command"`
-	Run struct{} `cmd:"" help:"Run the application (default)." default:"1" hidden:""`
 
 	Version gocli.VersionFlag `short:"V" help:"Display version."`
 }
@@ -35,12 +32,5 @@ func main() {
 		"date":    date,
 	})
 	logging.Setup(&cli.LoggingConfig)
-
-	switch ctx.Command() {
-	case "foo":
-		log.Info().Msg("foo command")
-	default:
-		screentime.DoSomething()
-	}
 	ctx.Exit(0)
 }
