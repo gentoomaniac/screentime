@@ -299,7 +299,16 @@ type LoginState struct {
 	PendingCommands []Command `protobuf:"varint,7,rep,packed,name=pending_commands,json=pendingCommands,proto3,enum=screentime.v1.Command" json:"pending_commands,omitempty"`
 	// The current budget day of this child, "YYYY-MM-DD", in the server's time
 	// zone. It starts at the child's reset time, so it differs between children.
-	BudgetDay     string `protobuf:"bytes,8,opt,name=budget_day,json=budgetDay,proto3" json:"budget_day,omitempty"`
+	BudgetDay string `protobuf:"bytes,8,opt,name=budget_day,json=budgetDay,proto3" json:"budget_day,omitempty"`
+	// The parent's active grant, an unlock for a time span (design/rules.md,
+	// Grants). While it runs the windows don't apply. Unset means no grant;
+	// a grant that has ended is not sent. The client keeps it, so a grant works
+	// offline until its end.
+	GrantUntil *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=grant_until,json=grantUntil,proto3" json:"grant_until,omitempty"`
+	// Whether the time used during the grant counts toward the budget. If not,
+	// the budget doesn't apply during the grant either, and the client doesn't
+	// count that time. Meaningless without grant_until.
+	GrantCounts   bool `protobuf:"varint,10,opt,name=grant_counts,json=grantCounts,proto3" json:"grant_counts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -388,6 +397,20 @@ func (x *LoginState) GetBudgetDay() string {
 		return x.BudgetDay
 	}
 	return ""
+}
+
+func (x *LoginState) GetGrantUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.GrantUntil
+	}
+	return nil
+}
+
+func (x *LoginState) GetGrantCounts() bool {
+	if x != nil {
+		return x.GrantCounts
+	}
+	return false
 }
 
 // DayWindows are the time windows of one weekday.
@@ -522,7 +545,7 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\vLoginsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\rR\x03key\x12/\n" +
 	"\x05value\x18\x02 \x01(\v2\x19.screentime.v1.LoginStateR\x05value:\x028\x01J\x04\b\x01\x10\x02R\n" +
-	"budget_day\"\xde\x02\n" +
+	"budget_day\"\xbe\x03\n" +
 	"\n" +
 	"LoginState\x12!\n" +
 	"\freset_minute\x18\x01 \x01(\rR\vresetMinute\x12%\n" +
@@ -533,7 +556,11 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\rgrace_minutes\x18\x06 \x01(\rR\fgraceMinutes\x12A\n" +
 	"\x10pending_commands\x18\a \x03(\x0e2\x16.screentime.v1.CommandR\x0fpendingCommands\x12\x1d\n" +
 	"\n" +
-	"budget_day\x18\b \x01(\tR\tbudgetDay\"t\n" +
+	"budget_day\x18\b \x01(\tR\tbudgetDay\x12;\n" +
+	"\vgrant_until\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"grantUntil\x12!\n" +
+	"\fgrant_counts\x18\n" +
+	" \x01(\bR\vgrantCounts\"t\n" +
 	"\n" +
 	"DayWindows\x123\n" +
 	"\aallowed\x18\x01 \x03(\v2\x19.screentime.v1.TimeWindowR\aallowed\x121\n" +
@@ -576,21 +603,22 @@ var file_screentime_v1_client_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_screentime_v1_client_proto_depIdxs = []int32{
-	2, // 0: screentime.v1.PollRequest.logins:type_name -> screentime.v1.LoginReport
-	8, // 1: screentime.v1.PollResponse.server_time:type_name -> google.protobuf.Timestamp
-	7, // 2: screentime.v1.PollResponse.logins:type_name -> screentime.v1.PollResponse.LoginsEntry
-	5, // 3: screentime.v1.LoginState.windows:type_name -> screentime.v1.DayWindows
-	0, // 4: screentime.v1.LoginState.pending_commands:type_name -> screentime.v1.Command
-	6, // 5: screentime.v1.DayWindows.allowed:type_name -> screentime.v1.TimeWindow
-	6, // 6: screentime.v1.DayWindows.denied:type_name -> screentime.v1.TimeWindow
-	4, // 7: screentime.v1.PollResponse.LoginsEntry.value:type_name -> screentime.v1.LoginState
-	1, // 8: screentime.v1.ClientService.Poll:input_type -> screentime.v1.PollRequest
-	3, // 9: screentime.v1.ClientService.Poll:output_type -> screentime.v1.PollResponse
-	9, // [9:10] is the sub-list for method output_type
-	8, // [8:9] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	2,  // 0: screentime.v1.PollRequest.logins:type_name -> screentime.v1.LoginReport
+	8,  // 1: screentime.v1.PollResponse.server_time:type_name -> google.protobuf.Timestamp
+	7,  // 2: screentime.v1.PollResponse.logins:type_name -> screentime.v1.PollResponse.LoginsEntry
+	5,  // 3: screentime.v1.LoginState.windows:type_name -> screentime.v1.DayWindows
+	0,  // 4: screentime.v1.LoginState.pending_commands:type_name -> screentime.v1.Command
+	8,  // 5: screentime.v1.LoginState.grant_until:type_name -> google.protobuf.Timestamp
+	6,  // 6: screentime.v1.DayWindows.allowed:type_name -> screentime.v1.TimeWindow
+	6,  // 7: screentime.v1.DayWindows.denied:type_name -> screentime.v1.TimeWindow
+	4,  // 8: screentime.v1.PollResponse.LoginsEntry.value:type_name -> screentime.v1.LoginState
+	1,  // 9: screentime.v1.ClientService.Poll:input_type -> screentime.v1.PollRequest
+	3,  // 10: screentime.v1.ClientService.Poll:output_type -> screentime.v1.PollResponse
+	10, // [10:11] is the sub-list for method output_type
+	9,  // [9:10] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_screentime_v1_client_proto_init() }

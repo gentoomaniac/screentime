@@ -102,6 +102,17 @@ message LoginState {
   // The current budget day of this child, "YYYY-MM-DD", in the server's time
   // zone. It starts at the child's reset time, so it differs between children.
   string budget_day = 8;
+
+  // The parent's active grant, an unlock for a time span (design/rules.md,
+  // Grants). While it runs the windows don't apply. Unset means no grant;
+  // a grant that has ended is not sent. The client keeps it, so a grant works
+  // offline until its end.
+  google.protobuf.Timestamp grant_until = 9;
+
+  // Whether the time used during the grant counts toward the budget. If not,
+  // the budget doesn't apply during the grant either, and the client doesn't
+  // count that time. Meaningless without grant_until.
+  bool grant_counts = 10;
 }
 
 // DayWindows are the time windows of one weekday.
