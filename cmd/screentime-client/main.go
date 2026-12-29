@@ -49,7 +49,7 @@ type stateFileFlag struct {
 type runCmd struct {
 	stateFileFlag
 	Config string        `default:"/etc/screentime/client.toml" help:"Server address and token; without it nothing is polled."`
-	Tick   time.Duration `default:"5s" help:"How often the time passed is counted and the limits are enforced."`
+	Tick   time.Duration `default:"1s" help:"How often the time passed is counted and the limits are enforced."`
 	DryRun bool          `help:"Log what would be locked, logged out or notified instead of doing it."`
 }
 

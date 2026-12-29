@@ -26,7 +26,7 @@ Decided with the user on 2026-12-29 (T6).
   (SSH, remote) and present. A background session on another VT does not count, so a sibling's
   session is not charged. Several sessions of one uid on one computer count once. All uids with
   sessions are counted and later reported; the server ignores unlinked ones.
-- **Clock:** a tick (default 5 s) adds the monotonic time since the last one, so a changed wall
+- **Clock:** a tick (default 1 s) adds the monotonic time since the last one, so a changed wall
   clock adds or removes nothing. A gap above twice the tick (a stall; the monotonic clock
   does not run during suspend) counts one tick.
   Session changes (logind signals, plus a full re-read every 30 s) first count the time up to
@@ -95,7 +95,7 @@ Decided with the user on 2026-12-29 (T7).
 
 Decided with the user on 2026-12-29 (T8).
 
-- **Loop:** every tick (5 s), for each uid that has a session of class `user` and is managed,
+- **Loop:** every tick (1 s, so a session unlocked while out of time is locked again within a second), for each uid that has a session of class `user` and is managed,
   take `State.Status(uid, now)`. Unmanaged uids are never touched. If logind can't be read the
   tick is skipped (logged as an error); commands stay queued.
 - **Warnings:** at each of the answer's warning minutes (default 10 and 2) once per uid and budget
