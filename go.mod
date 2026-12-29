@@ -5,6 +5,7 @@ go 1.27
 require (
 	connectrpc.com/connect v1.21.1
 	github.com/alecthomas/kong v1.14.0
+	github.com/godbus/dbus/v5 v5.2.4
 	github.com/google/go-cmp v0.7.0
 	github.com/rs/zerolog v1.34.0
 	golang.org/x/crypto v0.62.0
