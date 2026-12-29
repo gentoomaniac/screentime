@@ -65,6 +65,12 @@ var migrations = []string{`
 		key   TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	);
+`, `
+	CREATE TABLE grants (
+		child_id INTEGER PRIMARY KEY REFERENCES children(id), -- one grant per child
+		until    INTEGER NOT NULL, -- unix seconds
+		counts   INTEGER NOT NULL
+	);
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

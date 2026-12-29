@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
+	"github.com/gentoomaniac/screentime/pkg/rules"
 )
 
 func tableNames(t *testing.T, s *Store) []string {
@@ -46,7 +48,7 @@ func TestOpenMigratesEmptyDatabase(t *testing.T) {
 	}
 	defer s.Close()
 
-	want := []string{"children", "commands", "computers", "extra_minutes", "logins", "settings", "usage"}
+	want := []string{"children", "commands", "computers", "extra_minutes", "grants", "logins", "settings", "usage"}
 	if got := tableNames(t, s); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
@@ -262,6 +264,66 @@ func TestChildByIDReportsNotFound(t *testing.T) {
 	err = s.InTx(context.Background(), func(tx *Tx) error {
 		if _, err := tx.ChildByID(42); !errors.Is(err, ErrNotFound) {
 			t.Errorf("ChildByID(42) error = %v, want ErrNotFound", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGrantIsReplacedEndedAndIgnoredOnceExpired(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Unix(1_800_000_000, 0)
+	hour := rules.Grant{Until: now.Add(time.Hour), Counts: true}
+	quarter := rules.Grant{Until: now.Add(15 * time.Minute)}
+
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		anna, err := tx.AddChild("Anna")
+		if err != nil {
+			return err
+		}
+		ben, err := tx.AddChild("Ben")
+		if err != nil {
+			return err
+		}
+		steps := []struct {
+			name string
+			do   func() error
+			at   time.Time
+			want rules.Grant
+		}{
+			{"none yet", func() error { return nil }, now, rules.Grant{}},
+			{"set", func() error { return tx.SetGrant(anna.ID, hour) }, now, hour},
+			{"replaced", func() error { return tx.SetGrant(anna.ID, quarter) }, now, quarter},
+			{"expired at its end", func() error { return nil }, quarter.Until, rules.Grant{}},
+			{"set again", func() error { return tx.SetGrant(anna.ID, hour) }, now, hour},
+			{"ended", func() error { return tx.EndGrant(anna.ID) }, now, rules.Grant{}},
+			{"ending none is fine", func() error { return tx.EndGrant(anna.ID) }, now, rules.Grant{}},
+		}
+		for _, step := range steps {
+			if err := step.do(); err != nil {
+				return fmt.Errorf("%s: %w", step.name, err)
+			}
+			got, err := tx.ActiveGrant(anna.ID, step.at)
+			if err != nil {
+				return err
+			}
+			if !got.Until.Equal(step.want.Until) || got.Counts != step.want.Counts {
+				t.Errorf("%s: grant = %+v, want %+v", step.name, got, step.want)
+			}
+		}
+
+		if err := tx.SetGrant(anna.ID, hour); err != nil {
+			return err
+		}
+		other, err := tx.ActiveGrant(ben.ID, now)
+		if err != nil || other != (rules.Grant{}) {
+			t.Errorf("another child's grant = %+v, %v; want none", other, err)
 		}
 		return nil
 	})

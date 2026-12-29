@@ -344,6 +344,34 @@ func (tx *Tx) ExtraMinutes(childID int64, budgetDay string) (int, error) {
 	return extra, err
 }
 
+// SetGrant gives the child a grant, replacing the one it had.
+func (tx *Tx) SetGrant(childID int64, grant rules.Grant) error {
+	_, err := tx.tx.ExecContext(tx.ctx, `
+		INSERT INTO grants (child_id, until, counts) VALUES (?, ?, ?)
+		ON CONFLICT (child_id) DO UPDATE SET until = excluded.until, counts = excluded.counts`,
+		childID, grant.Until.Unix(), grant.Counts)
+	return err
+}
+
+// EndGrant removes the child's grant, if any.
+func (tx *Tx) EndGrant(childID int64) error {
+	_, err := tx.tx.ExecContext(tx.ctx, "DELETE FROM grants WHERE child_id = ?", childID)
+	return err
+}
+
+// ActiveGrant is the child's grant if it has not ended at now, else the zero Grant.
+func (tx *Tx) ActiveGrant(childID int64, now time.Time) (rules.Grant, error) {
+	var until int64
+	var counts bool
+	err := tx.tx.QueryRowContext(tx.ctx,
+		"SELECT until, counts FROM grants WHERE child_id = ? AND until > ?", childID, now.Unix()).
+		Scan(&until, &counts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return rules.Grant{}, nil
+	}
+	return rules.Grant{Until: time.Unix(until, 0), Counts: counts}, err
+}
+
 // AddCommand queues a command for every login of the child.
 func (tx *Tx) AddCommand(childID int64, command screentimev1.Command) error {
 	_, err := tx.tx.ExecContext(tx.ctx,
