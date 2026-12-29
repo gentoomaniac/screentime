@@ -30,6 +30,11 @@ when one is offline for a while.
 - **Login:** a link from a child to a user ID on one computer. Each login either counts toward
   the child's shared budget or has a budget of its own.
 
+## Installing
+
+Systemd units, the `screentime-server` user and the `screentime` group, example configs and the
+Arch and Gentoo packages are in `packaging/`; the steps are in [docs/install.md](../docs/install.md).
+
 ## The user's experiment
 
 `cmd/agent/main.go` (uncommitted) is dropped: a broken copy-paste that only lists seat sessions.

@@ -16,6 +16,11 @@ Work in progress: the design is in [design/](design/overview.md), the open work 
 
 Both are empty shells for now.
 
+## Installing
+
+See [docs/install.md](docs/install.md); the PAM login check is in [docs/pam.md](docs/pam.md).
+Packages for Arch and Gentoo are in [packaging/](packaging/).
+
 ## Building
 
 ```
