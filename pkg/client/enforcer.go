@@ -47,6 +47,9 @@ type outOfTime struct {
 	since time.Duration
 	// noticed are the sessions that were told, so a new login gets its own notice.
 	noticed map[string]bool
+	// locked are the sessions whose first lock was logged, so a session that stays unlocked
+	// doesn't log every tick.
+	locked map[string]bool
 }
 
 // warnedThresholds are the warning minutes already sent on one budget day.
@@ -138,7 +141,7 @@ func (e *Enforcer) carryOut(ctx context.Context, command PendingCommand, byUID m
 	}
 	switch command.Command {
 	case screentimev1.Command_COMMAND_LOCK_NOW:
-		e.lock(ctx, command.UID, byUID[command.UID])
+		e.lock(ctx, command.UID, byUID[command.UID], nil)
 	case screentimev1.Command_COMMAND_LOG_OUT_NOW:
 		if len(byUID[command.UID]) == 0 {
 			log.Debug().Uint32("uid", command.UID).Msg("log out command, but the user has no session")
@@ -175,12 +178,12 @@ func (e *Enforcer) enforceUser(ctx context.Context, uid uint32, sessions []Sessi
 		out = nil // a new budget day, a new grace period
 	}
 	if out == nil {
-		out = &outOfTime{budgetDay: status.BudgetDay, since: mono, noticed: map[string]bool{}}
+		out = &outOfTime{budgetDay: status.BudgetDay, since: mono, noticed: map[string]bool{}, locked: map[string]bool{}}
 		e.outOfTime[uid] = out
 		log.Info().Uint32("uid", uid).Str("reason", string(status.Reason)).Msg("out of time")
 	}
 	// Also locks again a session the user unlocked during the grace period.
-	e.lock(ctx, uid, sessions)
+	e.lock(ctx, uid, sessions, out)
 
 	answer := state.Users[uid].Answer
 	left := time.Duration(answer.GraceMinutes)*time.Minute - (mono - out.since)
@@ -279,13 +282,22 @@ func windowClosesAt(uid uint32, status UserStatus, state State) (time.Time, bool
 // own, so it is locked and ended with the desktop session.
 func lockable(s Session) bool { return s.Seat != "" && s.Type != "tty" }
 
-// lock locks the lockable sessions that are not locked.
-func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session) {
+// lock locks the lockable sessions that are not locked. With out, the first lock of a session in
+// that out-of-time period is logged at info and repeats at debug; a command has no period and
+// is always logged at info.
+func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session, out *outOfTime) {
 	for _, s := range sessions {
 		if !lockable(s) || s.LockedHint {
 			continue
 		}
-		log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("locking session")
+		event := log.Info()
+		if out != nil {
+			if out.locked[s.ID] {
+				event = log.Debug()
+			}
+			out.locked[s.ID] = true
+		}
+		event.Uint32("uid", uid).Str("session", s.ID).Msg("locking session")
 		if err := e.actions.LockSession(ctx, s.ID); err != nil {
 			log.Error().Err(err).Uint32("uid", uid).Msg("locking session failed")
 		}

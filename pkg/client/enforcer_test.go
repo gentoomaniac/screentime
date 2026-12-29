@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 
 	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
 	"github.com/gentoomaniac/screentime/pkg/rules"
@@ -607,4 +610,42 @@ func TestEnforcerLogOutNowEndsEverythingWhenLogoutIsOff(t *testing.T) {
 
 	e.tick()
 	e.wantCalls("terminate 1", "terminate 2")
+}
+
+// logLevels records the level of every "locking session" line, from debug up, until the test ends.
+func logLevels(t *testing.T) *[]string {
+	t.Helper()
+	var levels []string
+	previous := log.Logger
+	log.Logger = zerolog.New(io.Discard).Level(zerolog.DebugLevel).Hook(zerolog.HookFunc(
+		func(_ *zerolog.Event, level zerolog.Level, message string) {
+			if message == "locking session" {
+				levels = append(levels, level.String())
+			}
+		}))
+	t.Cleanup(func() { log.Logger = previous })
+	return &levels
+}
+
+func TestEnforcerLogsTheFirstLockOfAnOutOfTimePeriodAtInfoAndRepeatsAtDebug(t *testing.T) {
+	e := newEnforcerTest(t)
+	levels := logLevels(t)
+	e.setLeft(0)
+	e.source.set(plasma) // stays unlocked, as with a desktop that sets no LockedHint
+	e.elapse(3 * testTick)
+	e.actions.calls = nil
+	if diff := cmp.Diff([]string{"info", "debug", "debug"}, *levels); diff != "" {
+		t.Errorf("log levels of the locks differ (-want +got):\n%s", diff)
+	}
+
+	// Time comes back and runs out again: a new period.
+	e.setLeft(30)
+	e.tick()
+	e.setLeft(0)
+	*levels = nil
+	e.tick()
+	e.actions.calls = nil
+	if diff := cmp.Diff([]string{"info"}, *levels); diff != "" {
+		t.Errorf("log levels of the lock in the new period differ (-want +got):\n%s", diff)
+	}
 }

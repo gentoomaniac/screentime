@@ -111,7 +111,8 @@ Decided with the user on 2026-12-29 (T8).
   session; it belongs to the desktop session and is never ended on its own. The time is remembered
   (monotonic, in memory). A desktop session unlocked while the uid is still not allowed is locked
   again on the next tick (so within a second); on a desktop that does not set `LockedHint` the
-  lock is therefore requested again every tick.
+  lock is therefore requested again every tick (logged at info the first time per session and
+  out-of-time period, at debug after that; a "lock now" command always at info).
 - **Logging out after the grace minutes:** text console and SSH sessions are always terminated
   once the grace minutes have passed and the uid is still not allowed, with the TTY messages.
   Desktop sessions are terminated only if the child's "log out after the grace period" setting
