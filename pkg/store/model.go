@@ -1,0 +1,361 @@
+package store
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
+	"github.com/gentoomaniac/screentime/pkg/rules"
+)
+
+// Defaults for a new child.
+const (
+	defaultBudgetMinutes = 120
+	defaultGraceMinutes  = 10
+)
+
+var defaultWarningMinutes = []int{10, 2}
+
+// Child is a person with limits. Rules are the shared rule set; a login with an own budget
+// replaces only the budget.
+type Child struct {
+	ID             int64
+	Name           string
+	Rules          rules.RuleSet
+	WarningMinutes []int
+	GraceMinutes   int
+}
+
+// Computer is a machine running the client.
+type Computer struct {
+	ID   int64
+	Name string
+}
+
+// Login is a child's account (uid) on a computer.
+type Login struct {
+	ID         int64
+	ChildID    int64
+	ComputerID int64
+	UID        uint32
+	// OwnBudget is per weekday; nil means the login counts toward the child's shared budget.
+	OwnBudget []int
+	IsAdmin   bool
+	// LastSeen is zero until the computer first reports the login.
+	LastSeen time.Time
+}
+
+// NewToken makes a computer token: 32 random bytes in base64url form. Only its hash is stored.
+func NewToken() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+func hashToken(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func toJSON(v any) string {
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		panic(fmt.Sprintf("encode %T: %v", v, err)) // only plain slices and structs go in
+	}
+	return string(encoded)
+}
+
+// AddChild adds a child with 120 minutes every day, a reset at 00:00 and no windows.
+func (tx *Tx) AddChild(name string) (Child, error) {
+	const days = 7
+	child := Child{
+		Name: name,
+		Rules: rules.RuleSet{
+			BudgetMinutes: make([]int, days),
+			Allowed:       make([][]rules.Window, days),
+			Denied:        make([][]rules.Window, days),
+		},
+		WarningMinutes: defaultWarningMinutes,
+		GraceMinutes:   defaultGraceMinutes,
+	}
+	for day := range child.Rules.BudgetMinutes {
+		child.Rules.BudgetMinutes[day] = defaultBudgetMinutes
+	}
+	result, err := tx.tx.ExecContext(tx.ctx, `
+		INSERT INTO children (name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		name, child.Rules.ResetMinute, toJSON(child.Rules.BudgetMinutes), toJSON(child.Rules.Allowed),
+		toJSON(child.Rules.Denied), toJSON(child.WarningMinutes), child.GraceMinutes)
+	if err != nil {
+		return Child{}, fmt.Errorf("add child %q: %w", name, err)
+	}
+	child.ID, err = result.LastInsertId()
+	return child, err
+}
+
+// AddComputer adds a computer and returns it with its token, which is not stored and cannot be
+// shown again.
+func (tx *Tx) AddComputer(name string) (Computer, string, error) {
+	token, err := NewToken()
+	if err != nil {
+		return Computer{}, "", err
+	}
+	result, err := tx.tx.ExecContext(tx.ctx,
+		"INSERT INTO computers (name, token_hash) VALUES (?, ?)", name, hashToken(token))
+	if err != nil {
+		return Computer{}, "", fmt.Errorf("add computer %q: %w", name, err)
+	}
+	id, err := result.LastInsertId()
+	return Computer{ID: id, Name: name}, token, err
+}
+
+// ComputerByToken finds the computer a token belongs to, or ErrNotFound.
+func (tx *Tx) ComputerByToken(token string) (Computer, error) {
+	var computer Computer
+	err := tx.tx.QueryRowContext(tx.ctx,
+		"SELECT id, name FROM computers WHERE token_hash = ?", hashToken(token)).Scan(&computer.ID, &computer.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Computer{}, ErrNotFound
+	}
+	return computer, err
+}
+
+// LinkLogin links a uid on a computer to a child, by names. A nil ownBudget means the login
+// counts toward the child's shared budget.
+func (tx *Tx) LinkLogin(childName, computerName string, uid uint32, ownBudget []int) (Login, error) {
+	login := Login{UID: uid, OwnBudget: ownBudget}
+	if ownBudget != nil && len(ownBudget) != 7 {
+		return Login{}, fmt.Errorf("own budget has %d weekdays, want 7", len(ownBudget))
+	}
+	if slices.ContainsFunc(ownBudget, func(minutes int) bool { return minutes < 0 }) {
+		return Login{}, fmt.Errorf("own budget %v has a negative value", ownBudget)
+	}
+	err := tx.tx.QueryRowContext(tx.ctx, "SELECT id FROM children WHERE name = ?", childName).Scan(&login.ChildID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Login{}, fmt.Errorf("child %q: %w", childName, ErrNotFound)
+	} else if err != nil {
+		return Login{}, err
+	}
+	err = tx.tx.QueryRowContext(tx.ctx, "SELECT id FROM computers WHERE name = ?", computerName).Scan(&login.ComputerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Login{}, fmt.Errorf("computer %q: %w", computerName, ErrNotFound)
+	} else if err != nil {
+		return Login{}, err
+	}
+	var own any
+	if ownBudget != nil {
+		own = toJSON(ownBudget)
+	}
+	result, err := tx.tx.ExecContext(tx.ctx,
+		"INSERT INTO logins (child_id, computer_id, uid, own_budget) VALUES (?, ?, ?, ?)",
+		login.ChildID, login.ComputerID, uid, own)
+	if err != nil {
+		return Login{}, fmt.Errorf("link uid %d on %q to %q: %w", uid, computerName, childName, err)
+	}
+	login.ID, err = result.LastInsertId()
+	return login, err
+}
+
+// Children lists all children by name.
+func (tx *Tx) Children() ([]Child, error) {
+	rows, err := tx.tx.QueryContext(tx.ctx, `
+		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes
+		FROM children ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var children []Child
+	for rows.Next() {
+		child, err := scanChild(rows)
+		if err != nil {
+			return nil, err
+		}
+		children = append(children, child)
+	}
+	return children, rows.Err()
+}
+
+func scanChild(row interface{ Scan(...any) error }) (Child, error) {
+	var child Child
+	var budget, allowed, denied, warning string
+	err := row.Scan(&child.ID, &child.Name, &child.Rules.ResetMinute, &budget, &allowed, &denied, &warning,
+		&child.GraceMinutes)
+	if err != nil {
+		return Child{}, err
+	}
+	for _, field := range []struct {
+		name string
+		from string
+		to   any
+	}{
+		{"budget_minutes", budget, &child.Rules.BudgetMinutes},
+		{"allowed", allowed, &child.Rules.Allowed},
+		{"denied", denied, &child.Rules.Denied},
+		{"warning_minutes", warning, &child.WarningMinutes},
+	} {
+		if err := json.Unmarshal([]byte(field.from), field.to); err != nil {
+			return Child{}, fmt.Errorf("child %q: decode %s: %w", child.Name, field.name, err)
+		}
+	}
+	return child, nil
+}
+
+// Computers lists all computers by name.
+func (tx *Tx) Computers() ([]Computer, error) {
+	rows, err := tx.tx.QueryContext(tx.ctx, "SELECT id, name FROM computers ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var computers []Computer
+	for rows.Next() {
+		var computer Computer
+		if err := rows.Scan(&computer.ID, &computer.Name); err != nil {
+			return nil, err
+		}
+		computers = append(computers, computer)
+	}
+	return computers, rows.Err()
+}
+
+// Logins lists all logins, ordered by computer, then uid.
+func (tx *Tx) Logins() ([]Login, error) {
+	return tx.queryLogins("SELECT id, child_id, computer_id, uid, own_budget, is_admin, last_seen FROM logins ORDER BY computer_id, uid")
+}
+
+// LoginsOfComputer lists the logins linked on one computer, with their children by id.
+func (tx *Tx) LoginsOfComputer(computerID int64) ([]Login, error) {
+	return tx.queryLogins(
+		"SELECT id, child_id, computer_id, uid, own_budget, is_admin, last_seen FROM logins WHERE computer_id = ? ORDER BY uid",
+		computerID)
+}
+
+func (tx *Tx) queryLogins(query string, args ...any) ([]Login, error) {
+	rows, err := tx.tx.QueryContext(tx.ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var logins []Login
+	for rows.Next() {
+		var login Login
+		var own sql.NullString
+		var lastSeen sql.NullInt64
+		if err := rows.Scan(&login.ID, &login.ChildID, &login.ComputerID, &login.UID, &own, &login.IsAdmin, &lastSeen); err != nil {
+			return nil, err
+		}
+		if own.Valid {
+			if err := json.Unmarshal([]byte(own.String), &login.OwnBudget); err != nil {
+				return nil, fmt.Errorf("login %d: decode own_budget: %w", login.ID, err)
+			}
+		}
+		if lastSeen.Valid {
+			login.LastSeen = time.Unix(lastSeen.Int64, 0)
+		}
+		logins = append(logins, login)
+	}
+	return logins, rows.Err()
+}
+
+// ChildByID returns the child with that id.
+func (tx *Tx) ChildByID(id int64) (Child, error) {
+	return scanChild(tx.tx.QueryRowContext(tx.ctx, `
+		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes
+		FROM children WHERE id = ?`, id))
+}
+
+// RecordReport stores a login's report: the total for the budget day (keeping the larger of the
+// old and new value, so a late or repeated report changes nothing), the admin flag and when it was
+// seen.
+func (tx *Tx) RecordReport(loginID int64, budgetDay string, minutes int, isAdmin bool, now time.Time) error {
+	_, err := tx.tx.ExecContext(tx.ctx, `
+		INSERT INTO usage (login_id, budget_day, minutes) VALUES (?, ?, ?)
+		ON CONFLICT (login_id, budget_day) DO UPDATE SET minutes = max(minutes, excluded.minutes)`,
+		loginID, budgetDay, minutes)
+	if err != nil {
+		return err
+	}
+	_, err = tx.tx.ExecContext(tx.ctx, "UPDATE logins SET is_admin = ?, last_seen = ? WHERE id = ?",
+		isAdmin, now.Unix(), loginID)
+	return err
+}
+
+// UsedMinutes is what a login's budget has used on a budget day: for a login with an own budget
+// its own total, otherwise the sum over all the child's logins on the shared budget.
+func (tx *Tx) UsedMinutes(login Login, budgetDay string) (int, error) {
+	var used int
+	var err error
+	if login.OwnBudget != nil {
+		err = tx.tx.QueryRowContext(tx.ctx,
+			"SELECT COALESCE(SUM(minutes), 0) FROM usage WHERE login_id = ? AND budget_day = ?",
+			login.ID, budgetDay).Scan(&used)
+	} else {
+		err = tx.tx.QueryRowContext(tx.ctx, `
+			SELECT COALESCE(SUM(u.minutes), 0) FROM usage u JOIN logins l ON l.id = u.login_id
+			WHERE l.child_id = ? AND l.own_budget IS NULL AND u.budget_day = ?`,
+			login.ChildID, budgetDay).Scan(&used)
+	}
+	return used, err
+}
+
+// AddExtraMinutes tops up the child's shared budget for one budget day.
+func (tx *Tx) AddExtraMinutes(childID int64, budgetDay string, minutes int) error {
+	_, err := tx.tx.ExecContext(tx.ctx, `
+		INSERT INTO extra_minutes (child_id, budget_day, minutes) VALUES (?, ?, ?)
+		ON CONFLICT (child_id, budget_day) DO UPDATE SET minutes = minutes + excluded.minutes`,
+		childID, budgetDay, minutes)
+	return err
+}
+
+// ExtraMinutes is the top-up added to the child's shared budget for a budget day.
+func (tx *Tx) ExtraMinutes(childID int64, budgetDay string) (int, error) {
+	var extra int
+	err := tx.tx.QueryRowContext(tx.ctx,
+		"SELECT COALESCE(SUM(minutes), 0) FROM extra_minutes WHERE child_id = ? AND budget_day = ?",
+		childID, budgetDay).Scan(&extra)
+	return extra, err
+}
+
+// AddCommand queues a command for every login of the child.
+func (tx *Tx) AddCommand(childID int64, command screentimev1.Command) error {
+	_, err := tx.tx.ExecContext(tx.ctx,
+		"INSERT INTO commands (login_id, command) SELECT id, ? FROM logins WHERE child_id = ?",
+		int32(command), childID)
+	return err
+}
+
+// TakeCommands returns the login's pending commands in the order they were added and deletes
+// them: a command is handed out once.
+func (tx *Tx) TakeCommands(loginID int64) ([]screentimev1.Command, error) {
+	rows, err := tx.tx.QueryContext(tx.ctx, "SELECT command FROM commands WHERE login_id = ? ORDER BY id", loginID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var commands []screentimev1.Command
+	for rows.Next() {
+		var command int32
+		if err := rows.Scan(&command); err != nil {
+			return nil, err
+		}
+		commands = append(commands, screentimev1.Command(command))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(commands) == 0 {
+		return nil, nil
+	}
+	_, err = tx.tx.ExecContext(tx.ctx, "DELETE FROM commands WHERE login_id = ?", loginID)
+	return commands, err
+}
