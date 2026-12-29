@@ -102,10 +102,11 @@ func (p *Poller) poll(ctx context.Context) error {
 		isAdmin := p.admins.IsAdmin(ctx, uid)
 		for _, day := range slices.Sorted(maps.Keys(used)) {
 			request.Logins = append(request.Logins, &screentimev1.LoginReport{
-				Uid:         uid,
-				BudgetDay:   day,
-				UsedMinutes: uint32(max(0, used[day]/60)),
-				IsAdmin:     isAdmin,
+				Uid:             uid,
+				BudgetDay:       day,
+				UsedMinutes:     uint32(max(0, used[day]/60)),
+				OvertimeMinutes: uint32(max(0, state.Users[uid].OvertimeSeconds[day]/60)),
+				IsAdmin:         isAdmin,
 			})
 		}
 	}

@@ -45,6 +45,9 @@ type UserState struct {
 	// UsedSeconds is the time counted per budget day ("YYYY-MM-DD"); only the current and the
 	// previous budget day are kept.
 	UsedSeconds map[string]int64 `json:"used_seconds"`
+	// OvertimeSeconds is the part of UsedSeconds that came while the user was not allowed to be
+	// used, kept for the same budget days. A state file without it reads as none.
+	OvertimeSeconds map[string]int64 `json:"overtime_seconds,omitempty"`
 	// Answer is the server's last answer for this user. Nil means unmanaged: no limits, because
 	// the server never named the user, or no longer does.
 	Answer *Answer `json:"answer,omitempty"`

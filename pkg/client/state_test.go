@@ -198,3 +198,23 @@ func TestSaveStateNarrowsExistingDir(t *testing.T) {
 		t.Errorf("dir mode %v, want 0700", info.Mode().Perm())
 	}
 }
+
+func TestLoadStateOfAnOldFileHasNoOvertime(t *testing.T) {
+	captureLogs(t)
+	path := filepath.Join(t.TempDir(), "state.json")
+	old := `{"version": 1, "users": {"1000": {"rules": {"reset_minute": 0, "time_zone": "UTC"}, "used_seconds": {"2026-12-29": 125}}}}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := LoadState(path, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := newState()
+	want.Users[1000] = &UserState{Rules: UserRules{TimeZone: "UTC"}, UsedSeconds: map[string]int64{"2026-12-29": 125}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("state differs (-want +got):\n%s", diff)
+	}
+}

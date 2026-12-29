@@ -35,7 +35,8 @@ func SystemClock() Clock {
 	return Clock{Wall: time.Now, Mono: func() time.Duration { return time.Since(start) }}
 }
 
-// Counter counts the time each local user is logged in and not locked, per budget day.
+// Counter counts the time each local user is logged in and not locked, per budget day, and how
+// much of it came while the user was not allowed to be used.
 type Counter struct {
 	source SessionSource
 	clock  Clock
@@ -69,7 +70,7 @@ func (c *Counter) State() State {
 	defer c.mu.Unlock()
 	copied := State{Version: c.state.Version, Users: make(map[uint32]*UserState, len(c.state.Users))}
 	for uid, user := range c.state.Users {
-		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), Answer: user.Answer}
+		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), OvertimeSeconds: maps.Clone(user.OvertimeSeconds), Answer: user.Answer}
 	}
 	return copied
 }
@@ -184,8 +185,18 @@ func (c *Counter) accrue() {
 		c.carry[uid] += elapsed
 		whole := c.carry[uid].Truncate(time.Second)
 		c.carry[uid] -= whole
-		user.UsedSeconds[day] += int64(whole / time.Second)
+		seconds := int64(whole / time.Second)
+		// Judged before the seconds are added, so the tick that uses up the last minute is not overtime.
+		// A status that can't be worked out is not held against the user.
+		if status, err := c.state.Status(uid, wall); err == nil && status.Managed && !status.Allowed && seconds > 0 {
+			if user.OvertimeSeconds == nil {
+				user.OvertimeSeconds = map[string]int64{}
+			}
+			user.OvertimeSeconds[day] += seconds
+		}
+		user.UsedSeconds[day] += seconds
 		pruneBudgetDays(user.UsedSeconds, day)
+		pruneBudgetDays(user.OvertimeSeconds, day)
 	}
 }
 

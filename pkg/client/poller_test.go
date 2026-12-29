@@ -371,3 +371,20 @@ func TestPollAndLogWarnsOnlyWhenAnOutageStarts(t *testing.T) {
 	p.poller.pollAndLog(ctx) // recovery: info
 	p.poller.pollAndLog(ctx) // a new outage: warning
 }
+
+func TestPollReportsOvertimeMinutesPerBudgetDay(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{
+		UsedSeconds:     map[string]int64{"2026-12-28": 3600, day: 1800},
+		OvertimeSeconds: map[string]int64{"2026-12-28": 959, day: 120},
+	}
+	p := newPollerTest(t, state)
+	p.script(answerOf(1000, loginState(day, 90)))
+
+	p.mustPoll(t)
+
+	p.wantRequest(t, 0,
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-28", UsedMinutes: 60, OvertimeMinutes: 15, IsAdmin: true},
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 30, OvertimeMinutes: 2, IsAdmin: true},
+	)
+}

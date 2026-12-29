@@ -38,14 +38,21 @@ Decided with the user on 2026-12-29 (T6).
   in the local zone until the server has told them, and also if the known rules are rejected
   (warning logged): counting never stops. A tick belongs to the budget day it ends in, so a
   boundary can be off by one tick.
+- **Use after the time is up** (T13, user, 2026-12-29): to keep it visible, not to lock harder.
+  Per uid and budget day, the seconds that count as used (same rule, same tick) while
+  `State.Status` says the managed uid is not allowed (budget used up, a window closed, a denied
+  window) also go into `overtime_seconds`. The status is the one before the tick's seconds are
+  added, so the tick that uses up the last minute is not overtime. An unmanaged uid has no limits
+  and no overtime; a status that can't be worked out is not held against the user. It is kept
+  and pruned like the used seconds, and an old state file without it reads as none.
 - **Grants:** while the user's stored grant is active and doesn't count, its time is not counted
   at all. The check uses the wall time at the end of the tick, like the budget day: the tick that
   ends exactly when the grant does counts whole, and a grant that arrives with a poll does not
   take back time counted before it. A counting grant is counted as usual.
 - **State file:** JSON, `/var/lib/screentime/state.json` (`--state-file`), directory 0700, file
   0600, replaced atomically, written every 30 s and on shutdown. It holds the format version and,
-  per uid, the rules slot (reset minute, time zone) and the used seconds per budget day, the
-  current budget day and the one before it (days after it stay, so a clock set back loses
+  per uid, the rules slot (reset minute, time zone) and the used and overtime seconds per budget
+  day, the current budget day and the one before it (days after it stay, so a clock set back loses
   nothing). A corrupt file is moved to `state.json.corrupt-<time>` by `run`, which then starts
   empty. The directory must be owned by the client's user and is narrowed to 0700.
 - **CLI:** `screentime-client run` watches and counts until SIGTERM or SIGINT; `status` prints
@@ -71,7 +78,7 @@ Decided with the user on 2026-12-29 (T7).
 - **What is reported:** every poll (Connect, `Authorization: Bearer <token>`, 10 s timeout) sends,
   for every uid with counted time and every budget day kept in the state (current and previous,
   so a day's final total arrives after an offline rollover), the used minutes (seconds / 60,
-  rounded down) and the admin flag. The admin flag is `sudo -n -l -U <user>` run as root: true if
+  rounded down), the overtime minutes (the same, from the overtime seconds) and the admin flag. The admin flag is `sudo -n -l -U <user>` run as root: true if
   it lists commands the user may run, cached per uid for 5 minutes; a missing sudo, a timeout (5 s)
   or an unknown account means false.
 - **The stored answer:** per uid the whole rule set (as plain Go types, not protobuf), warning and

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/gentoomaniac/screentime/pkg/rules"
 )
 
 const testTick = 5 * time.Second
@@ -371,4 +373,85 @@ func TestCounterRunCountsAndSavesOnExit(t *testing.T) {
 	if diff := cmp.Diff(want, saved.Users); diff != "" {
 		t.Errorf("saved users differ (-want +got):\n%s", diff)
 	}
+}
+
+func (c *counterTest) wantOvertime(t *testing.T, uid uint32, want map[string]int64) {
+	t.Helper()
+	var got map[string]int64
+	if user := c.counter.State().Users[uid]; user != nil {
+		got = user.OvertimeSeconds
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("uid %d overtime seconds differ (-want +got):\n%s", uid, diff)
+	}
+}
+
+func TestCounterCountsUseWhileNotAllowedAsOvertime(t *testing.T) {
+	state := newState()
+	state.Users[1000] = managed(1)
+	c := newCounterTest(t, noon, state)
+	c.setSessions(unlocked(1000), Session{ID: "ssh", UID: 1001, Class: "user"})
+
+	c.elapse(90 * time.Second)
+
+	// The first minute used up the budget, the other 30 seconds came after it.
+	c.wantUsed(t, 1000, map[string]int64{day: 90})
+	c.wantOvertime(t, 1000, map[string]int64{day: 30})
+	// Nothing is limited for a user the server doesn't manage.
+	c.wantOvertime(t, 1001, nil)
+}
+
+// overtimeOf counts 30 seconds of use by user 1000 from noon, which all of its tests expect to be counted as used.
+func overtimeOf(t *testing.T, user *UserState, expectLogs ...string) *counterTest {
+	t.Helper()
+	state := newState()
+	state.Users[1000] = user
+	c := newCounterTest(t, noon, state, expectLogs...)
+	c.setSessions(unlocked(1000))
+	c.elapse(30 * time.Second)
+	c.wantUsed(t, 1000, map[string]int64{day: 30})
+	return c
+}
+
+func TestCounterCountsOvertimeInAClosedWindowWithBudgetLeft(t *testing.T) {
+	user := managed(100)
+	user.Answer.Rules.Denied[time.Tuesday] = []rules.Window{{Start: 11 * 60, End: 13 * 60}}
+
+	overtimeOf(t, user).wantOvertime(t, 1000, map[string]int64{day: 30})
+}
+
+func TestCounterCountsNoOvertimeInAnOpenWindow(t *testing.T) {
+	user := managed(100)
+	user.Answer.Rules.Allowed[time.Tuesday] = []rules.Window{{Start: 11 * 60, End: 13 * 60}}
+
+	overtimeOf(t, user).wantOvertime(t, 1000, nil)
+}
+
+func TestCounterCountsNoOvertimeUnderACountingGrant(t *testing.T) {
+	// A counting grant lifts a closed window, though not an empty budget.
+	user := managed(100)
+	user.Answer.Rules.Denied[time.Tuesday] = []rules.Window{{Start: 11 * 60, End: 13 * 60}}
+	user.Answer.Grant = rules.Grant{Until: noon.Add(time.Hour), Counts: true}
+
+	overtimeOf(t, user).wantOvertime(t, 1000, nil)
+}
+
+func TestCounterCountsNoOvertimeWhenTheStatusCantBeWorkedOut(t *testing.T) {
+	user := managed(0)
+	user.Answer.Rules.ResetMinute = 99999
+
+	overtimeOf(t, user).wantOvertime(t, 1000, nil)
+}
+
+func TestCounterKeepsOvertimeOfTwoBudgetDays(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{
+		UsedSeconds:     map[string]int64{"2026-12-27": 100, "2026-12-28": 200},
+		OvertimeSeconds: map[string]int64{"2026-12-27": 10, "2026-12-28": 20},
+	}
+	c := newCounterTest(t, noon, state)
+	c.setSessions(unlocked(1000))
+	c.elapse(5 * time.Second)
+
+	c.wantOvertime(t, 1000, map[string]int64{"2026-12-28": 20})
 }
