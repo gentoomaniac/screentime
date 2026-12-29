@@ -19,6 +19,33 @@ parents, and the Connect API for the clients.
 One master password for v1. Separate parent accounts and Google login later (the Trello/Lane
 project already has both; ask there when we get to it).
 
+- **Password:** `screentime-server set-password` (asks twice without echo, or `--stdin`; at least
+  8 characters) stores a bcrypt hash in the database (`settings` table), so a new password
+  works without a restart. While none is set the web page only says to run `set-password`; the
+  API works.
+- **Sessions:** after the login form the server gives a random 256-bit ID in a cookie (`Secure`,
+  `HttpOnly`, `SameSite=Strict`, path `/`). Sessions live in memory (a restart logs everybody
+  out) and end after 30 days without use; logout ends one at once. A session belongs to the
+  password hash it was made with, so `set-password` (another process) ends all of them.
+- **CSRF:** every POST form carries a per-session token, compared in constant time, and a POST
+  whose `Origin` header names another host is refused. The login form has no token (there is no
+  session yet); `SameSite=Strict` and the Origin check cover it.
+- **Rate limiting:** 5 failed logins per client in 15 minutes, in memory, then logins from that
+  client are refused until the window has passed; a right password clears the client's count.
+  Each attempt is counted before the password is checked, so parallel guesses cannot slip
+  through. A client is the TCP peer's address, with IPv6 grouped by /64; behind a reverse proxy
+  every login shares the proxy's address. There is no limit over all clients together, so a
+  child on the home network cannot lock the parent out. The CPU is protected instead: at most 2
+  bcrypt checks run at a time, the other logins wait.
+- **Pages:** overview, one page per child, computers. Server-rendered with `html/template` (never cached), no
+  JavaScript beyond a `confirm()` on removing things. Times are in the server's time zone. A
+  login counts as on now if its computer reported it within the last 2 minutes. The numbers on
+  the overview come from the same function as the Poll answer. Every change is a POST followed
+  by a redirect, except adding a computer: its token is not stored, so the response to that POST
+  shows it once. Unlinking a login or removing a computer also deletes the usage it reported.
+- A login's own budget is one number for every weekday on the web page; the store can hold one
+  per weekday.
+
 ## Network
 
 Home network only. Access from outside is up to the user: their own reverse proxy with TLS, or a
@@ -44,8 +71,8 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
 ## Running
 
 `screentime-server serve` (`--listen`, `--data-dir`, `--time-zone`, `--tls-cert`/`--tls-key`,
-`--tls-name`) serves the Connect API over HTTPS. Until the web page exists, `add-computer`,
-`add-child`, `link-login` and `list` set things up. Without a configured certificate the server
+`--tls-name`) serves the Connect API and the web page over HTTPS on one listener. `add-computer`,
+`add-child`, `link-login` and `list` do from the command line what the web page does. Without a configured certificate the server
 makes a self-signed one in the data dir on first start (guarded by a file lock, so `serve` and
 `add-computer` can start together); `add-computer` makes it too if it is missing, so the
 fingerprint it prints is the one `serve` uses. `--tls-name` only matters when the certificate is
