@@ -37,6 +37,7 @@ func TestEditChildStoresTheRules(t *testing.T) {
 	form.Set("reset", "04:30")
 	form.Set("warning", "15, 5,1")
 	form.Set("grace", "3")
+	form.Set("logout", "1")
 	form.Set("budget-1", "90")  // Monday
 	form.Set("budget-0", "180") // Sunday
 	form.Set("allowed-1", "09:00-11:00, 15:00-17:00")
@@ -54,6 +55,7 @@ func TestEditChildStoresTheRules(t *testing.T) {
 	}
 	rulesWant.WarningMinutes = []int{15, 5, 1}
 	rulesWant.GraceMinutes = 3
+	rulesWant.LogoutAfterGrace = true
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
 		t.Errorf("store after the edit (-want +got):\n%s", diff)
 	}
@@ -75,6 +77,28 @@ func TestEditChildShowsWhatIsStored(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("child page lacks %q:\n%s", want, page)
 		}
+	}
+}
+
+func TestEditChildLogoutCheckboxIsShownAndTurnedOff(t *testing.T) {
+	e := newWebEnv(t)
+	e.logIn()
+	if page := e.get(e.childPath()).Body.String(); strings.Contains(page, `name="logout" value="1" checked`) {
+		t.Errorf("a new child's page has the logout box checked:\n%s", page)
+	}
+
+	form := annasForm()
+	form.Set("logout", "1")
+	e.post(e.childPath(), form)
+	if page := e.get(e.childPath()).Body.String(); !strings.Contains(page, `name="logout" value="1" checked`) {
+		t.Errorf("the page does not show the logout box checked:\n%s", page)
+	}
+
+	wantRedirect(t, e.post(e.childPath(), annasForm()), e.childPath()+"?saved") // box unchecked sends nothing
+	want := e.dump()
+	want.Children = []store.Child{e.anna}
+	if diff := cmp.Diff(want, e.dump()); diff != "" {
+		t.Errorf("store after unchecking (-want +got):\n%s", diff)
 	}
 }
 

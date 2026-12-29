@@ -31,6 +31,9 @@ type Child struct {
 	Rules          rules.RuleSet
 	WarningMinutes []int
 	GraceMinutes   int
+	// LogoutAfterGrace ends desktop sessions once the grace period is over; if not, they are
+	// only locked. Text and SSH sessions are always logged out.
+	LogoutAfterGrace bool
 }
 
 // Computer is a machine running the client.
@@ -102,17 +105,17 @@ func (tx *Tx) AddChild(name string) (Child, error) {
 	return child, err
 }
 
-// UpdateChild stores the child's rules, warning and grace minutes.
+// UpdateChild stores the child's rules, warning and grace minutes and the logout setting.
 func (tx *Tx) UpdateChild(child Child) error {
 	if err := child.Rules.Validate(); err != nil {
 		return fmt.Errorf("rules of child %q: %w", child.Name, err)
 	}
 	_, err := tx.tx.ExecContext(tx.ctx, `
 		UPDATE children
-		SET reset_minute = ?, budget_minutes = ?, allowed = ?, denied = ?, warning_minutes = ?, grace_minutes = ?
+		SET reset_minute = ?, budget_minutes = ?, allowed = ?, denied = ?, warning_minutes = ?, grace_minutes = ?, logout_after_grace = ?
 		WHERE id = ?`,
 		child.Rules.ResetMinute, toJSON(child.Rules.BudgetMinutes), toJSON(child.Rules.Allowed),
-		toJSON(child.Rules.Denied), toJSON(child.WarningMinutes), child.GraceMinutes, child.ID)
+		toJSON(child.Rules.Denied), toJSON(child.WarningMinutes), child.GraceMinutes, child.LogoutAfterGrace, child.ID)
 	return err
 }
 
@@ -182,7 +185,7 @@ func (tx *Tx) LinkLogin(childName, computerName string, uid uint32, ownBudget []
 // Children lists all children by name.
 func (tx *Tx) Children() ([]Child, error) {
 	rows, err := tx.tx.QueryContext(tx.ctx, `
-		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes
+		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes, logout_after_grace
 		FROM children ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -203,7 +206,7 @@ func scanChild(row interface{ Scan(...any) error }) (Child, error) {
 	var child Child
 	var budget, allowed, denied, warning string
 	err := row.Scan(&child.ID, &child.Name, &child.Rules.ResetMinute, &budget, &allowed, &denied, &warning,
-		&child.GraceMinutes)
+		&child.GraceMinutes, &child.LogoutAfterGrace)
 	if err != nil {
 		return Child{}, err
 	}
@@ -284,7 +287,7 @@ func (tx *Tx) queryLogins(query string, args ...any) ([]Login, error) {
 // ChildByID returns the child with that id, or ErrNotFound.
 func (tx *Tx) ChildByID(id int64) (Child, error) {
 	child, err := scanChild(tx.tx.QueryRowContext(tx.ctx, `
-		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes
+		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes, logout_after_grace
 		FROM children WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Child{}, ErrNotFound

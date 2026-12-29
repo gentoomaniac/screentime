@@ -100,11 +100,12 @@ func (c *ClientService) loginState(tx *store.Tx, login store.Login, now time.Tim
 
 	var u32 uint32Converter
 	state := &screentimev1.LoginState{
-		ResetMinute:     u32.of(input.Rules.ResetMinute),
-		MinutesLeft:     u32.of(status.MinutesLeft),
-		GraceMinutes:    u32.of(child.GraceMinutes),
-		PendingCommands: commands,
-		BudgetDay:       status.BudgetDay,
+		ResetMinute:      u32.of(input.Rules.ResetMinute),
+		MinutesLeft:      u32.of(status.MinutesLeft),
+		GraceMinutes:     u32.of(child.GraceMinutes),
+		LogoutAfterGrace: child.LogoutAfterGrace,
+		PendingCommands:  commands,
+		BudgetDay:        status.BudgetDay,
 	}
 	for _, minutes := range input.Rules.BudgetMinutes {
 		state.BudgetMinutes = append(state.BudgetMinutes, u32.of(minutes))

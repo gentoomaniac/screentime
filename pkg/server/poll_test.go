@@ -357,6 +357,7 @@ func TestPollGivesTheRulesWindowsAndWarnings(t *testing.T) {
 		c.Rules.Denied[2] = []rules.Window{{Start: 960, End: 990}, {Start: 1020, End: 1030}}
 		c.WarningMinutes = []int{15, 5, 1}
 		c.GraceMinutes = 3
+		c.LogoutAfterGrace = true
 	})
 
 	got := e.poll("desktop")
@@ -368,6 +369,7 @@ func TestPollGivesTheRulesWindowsAndWarnings(t *testing.T) {
 		}
 		s.WarningMinutes = []uint32{15, 5, 1}
 		s.GraceMinutes = 3
+		s.LogoutAfterGrace = true
 	})}))
 }
 

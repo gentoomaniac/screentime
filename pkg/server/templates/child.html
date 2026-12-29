@@ -41,6 +41,7 @@
 <input id="warning" type="text" name="warning" value="{{.Warning}}">
 <label for="grace">Minutes between locking and logging out</label>
 <input id="grace" type="number" name="grace" min="0" max="1440" value="{{.Grace}}">
+<label><input type="checkbox" name="logout" value="1"{{if .LogoutAfterGrace}} checked{{end}}> Log out after the grace period (otherwise the screen only stays locked; text and SSH sessions are always logged out)</label>
 {{end}}
 <p><button>Save rules</button></p>
 </form>

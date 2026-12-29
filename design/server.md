@@ -62,8 +62,9 @@ VPN. The docs say so.
 Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA user_version`).
 
 - **Child:** name, reset minute, budget per weekday, allowed and denied windows per weekday,
-  warning minutes (default 10 and 2), grace minutes (default 10). A new child gets 120 minutes
-  every day, reset at 00:00 and no windows.
+  warning minutes (default 10 and 2), grace minutes (default 10) and "log out after the grace
+  period" (off by default, a checkbox on the child page; see rules.md). A new child gets 120
+  minutes every day, reset at 00:00 and no windows.
 - **Computer:** name and the SHA-256 of its token (32 random bytes, shown once, base64url).
 - **Login:** a uid on a computer, linked to a child; optionally an own budget per weekday, in
   which case it doesn't count toward the child's shared budget (windows and reset still come from

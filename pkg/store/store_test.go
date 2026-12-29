@@ -397,3 +397,55 @@ func TestUnlinkLoginAndRemoveComputerDeleteTheirRows(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "screentime.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Take the database back to the schema before the setting, with a child in it.
+	for _, statement := range []string{
+		"ALTER TABLE children DROP COLUMN logout_after_grace",
+		fmt.Sprintf("PRAGMA user_version = %d", len(migrations)-1),
+		`INSERT INTO children (name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes)
+		 VALUES ('Old', 0, '[120,120,120,120,120,120,120]', '[[],[],[],[],[],[],[]]', '[[],[],[],[],[],[],[]]', '[10]', 10)`,
+	} {
+		if _, err := s.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		child, err := tx.ChildByID(1)
+		if err != nil {
+			return err
+		}
+		if child.LogoutAfterGrace {
+			t.Error("LogoutAfterGrace of an existing child = true, want false")
+		}
+		child.LogoutAfterGrace = true
+		if err := tx.UpdateChild(child); err != nil {
+			return err
+		}
+		stored, err := tx.ChildByID(1)
+		if err != nil {
+			return err
+		}
+		if !stored.LogoutAfterGrace {
+			t.Error("LogoutAfterGrace after UpdateChild(true) = false, want true")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

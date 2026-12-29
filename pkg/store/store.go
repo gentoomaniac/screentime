@@ -71,6 +71,8 @@ var migrations = []string{`
 		until    INTEGER NOT NULL, -- unix seconds
 		counts   INTEGER NOT NULL
 	);
+`, `
+	ALTER TABLE children ADD COLUMN logout_after_grace INTEGER NOT NULL DEFAULT 0;
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

@@ -35,6 +35,7 @@ type childPage struct {
 // back with what was typed.
 type childForm struct {
 	Reset, Warning, Grace string
+	LogoutAfterGrace      bool
 	Days                  []dayForm
 }
 
@@ -46,9 +47,10 @@ type dayForm struct {
 
 func formOfChild(child store.Child) childForm {
 	form := childForm{
-		Reset:   formatClock(child.Rules.ResetMinute),
-		Warning: joinInts(child.WarningMinutes),
-		Grace:   strconv.Itoa(child.GraceMinutes),
+		Reset:            formatClock(child.Rules.ResetMinute),
+		Warning:          joinInts(child.WarningMinutes),
+		Grace:            strconv.Itoa(child.GraceMinutes),
+		LogoutAfterGrace: child.LogoutAfterGrace,
 	}
 	for _, weekday := range weekdayOrder {
 		form.Days = append(form.Days, dayForm{
@@ -83,9 +85,10 @@ func parseMinutes(text string, max int) (int, error) {
 // message for everything wrong with it; the child is only complete if there are none.
 func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 	form := childForm{
-		Reset:   r.PostFormValue("reset"),
-		Warning: r.PostFormValue("warning"),
-		Grace:   r.PostFormValue("grace"),
+		Reset:            r.PostFormValue("reset"),
+		Warning:          r.PostFormValue("warning"),
+		Grace:            r.PostFormValue("grace"),
+		LogoutAfterGrace: r.PostFormValue("logout") != "",
 	}
 	var problems []string
 	complain := func(what string, err error) { problems = append(problems, what+": "+err.Error()) }
@@ -114,6 +117,7 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 	} else {
 		child.GraceMinutes = minutes
 	}
+	child.LogoutAfterGrace = form.LogoutAfterGrace
 
 	for _, weekday := range weekdayOrder {
 		day := dayForm{
