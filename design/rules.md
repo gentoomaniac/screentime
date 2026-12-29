@@ -40,3 +40,19 @@ idle detection in v1.
 3. After a grace period (default 10 minutes) it is logged out.
 
 New logins are refused by the login check.
+
+## Grants ("unlock for an hour")
+
+Decided with the user on 2026-12-29 (T11). Like "one more hour" on an iPad: the parent unlocks a
+child for a time span from now (15 min, 30 min, 1 h, or until the end of the budget day), from
+the overview or the child's page. It ends on its own. One active grant per child; a new one
+replaces it.
+
+- **Counts toward the limit:** lifts the time windows (allowed and denied) for its span. The time
+  used comes off the budget as usual, and an empty budget still ends it.
+- **Doesn't count:** lifts the windows and the budget for its span, and the time used then is
+  not counted at all.
+
+"Add minutes" stays separate: it raises the day's budget, a grant is a time span. The server
+sends the active grant (end time, counts or not) with each answer, so an offline client keeps it
+and doesn't count free time.
