@@ -17,32 +17,6 @@ tests of the changed code, each seen failing once. Atomic commits.
 
 ---
 
-## T1 Clean up the repo and set up two programs
-
-- **Status:** in progress
-- **Created:** 2026-12-29 21:43
-- **Started:** 2026-12-29 21:55
-- **Done:** –
-- **Depends on:** –
-- **History:**
-  - 2026-12-29 21:43: created from the first planning session (coordinator).
-  - 2026-12-29 21:55: started; small enough for the coordinator to do itself, then a Sonnet
-    review (coordinator).
-
-### Brief
-
-The repo holds the Go template (Kong CLI, zerolog, goreleaser, GitHub workflows) and an
-uncommitted experiment of the user's. The user agreed on 2026-12-29 to drop the experiment in
-`cmd/agent/main.go` and to keep `script.sh` as a note.
-
-- Restore `cmd/agent/main.go`, `go.mod`, `go.sum` to the committed state (dropping the
-  experiment), then remove `cmd/agent` and the placeholder `pkg/screentime`.
-- Move `script.sh` to `docs/notes/kwin-window-list.sh` with a two-line comment on what it shows.
-- Add `cmd/screentime-server` and `cmd/screentime-client`, each a Kong CLI with the template's
-  logging and `--version`, doing nothing else yet.
-- Update `.goreleaser.yaml`, the workflows and `README.md` for the two binaries.
-- Done when: both build, `go vet` and the existing tests pass, `--version` works on both.
-
 ## T2 API definition with Connect
 
 - **Status:** open
@@ -246,6 +220,7 @@ The first part of `design/client.md`.
 - **History:**
   - 2026-12-29 21:43: created from the first planning session (coordinator).
   - 2026-12-29 21:55: Arch PKGBUILD and Gentoo ebuild added to the scope (user).
+  - 2026-12-29 22:20: package files go to `packaging/`, as goreleaser owns `dist/` (coordinator).
 
 ### Brief
 
@@ -254,6 +229,6 @@ The first part of `design/client.md`.
 - An install guide in `docs/install.md`: server setup, adding a computer, client config, PAM,
   the self-signed or own certificate, and a note that access from outside needs the user's own
   reverse proxy with TLS or a VPN.
-- Packages: an Arch `PKGBUILD` in `dist/arch/` and a Gentoo ebuild in `dist/gentoo/`
+- Packages: an Arch `PKGBUILD` in `packaging/arch/` and a Gentoo ebuild in `packaging/gentoo/`
   (`app-admin/screentime`), both building from a release tag and installing the binaries, the
   systemd units and example configs. Check that each builds on its distribution.

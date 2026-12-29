@@ -23,6 +23,4 @@ Sessions may start in `~/git` (Remote Control runs there): work only in `~/git/s
 ## Rules
 
 - The global rules in `~/.claude/CLAUDE.md` and `~/git/claude/docs/` apply.
-- The uncommitted `cmd/agent/main.go`, `go.mod`, `go.sum` and `script.sh` are the user's
-  experiment: don't commit, change or drop them without asking.
 - No remote yet: don't push.
