@@ -214,7 +214,3 @@ func (w *Web) logout(rw http.ResponseWriter, r *http.Request, _ string) {
 	http.SetCookie(rw, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	http.Redirect(rw, r, "/login", http.StatusSeeOther)
 }
-
-func (w *Web) overview(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.render(rw, http.StatusOK, "overview", page{Title: "Overview", CSRF: csrf, LoggedIn: true})
-}

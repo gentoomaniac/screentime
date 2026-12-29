@@ -1,3 +1,22 @@
 {{define "content"}}
-<p>Logged in.</p>
+{{range .Children}}
+<section>
+<h2>{{.Name}}</h2>
+<p><strong>{{.Left}} min left</strong> today ({{.Used}} of {{.Budget}} min used)</p>
+{{if .Logins}}
+<table>
+{{range .Logins}}
+<tr>
+<td>{{.Computer}} (uid {{.UID}})</td>
+<td>{{if .On}}<span class="on">on now</span>{{else}}last seen {{.LastSeen}}{{end}}
+{{if .OwnBudget}}<br>own budget: {{.Left}} min left ({{.Used}} of {{.Budget}} used){{end}}
+{{if .IsAdmin}}<br><span class="warning">Has admin rights: can get around the limits</span>{{end}}</td>
+</tr>
+{{end}}
+</table>
+{{else}}<p>No computers linked yet.</p>{{end}}
+</section>
+{{else}}
+<p>No children yet.</p>
+{{end}}
 {{end}}

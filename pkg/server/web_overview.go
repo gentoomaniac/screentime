@@ -1,0 +1,114 @@
+package server
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/gentoomaniac/screentime/pkg/store"
+)
+
+// loginIsOnWithin is how recently a computer must have reported a login for it to count as on.
+const loginIsOnWithin = 2 * time.Minute
+
+type overviewPage struct {
+	page
+	Children []childOverview
+}
+
+type childOverview struct {
+	ID   int64
+	Name string
+	// Budget is today's shared budget with the added minutes, Left what remains of it.
+	Used, Budget, Left int
+	Logins             []loginOverview
+}
+
+type loginOverview struct {
+	Computer string
+	UID      uint32
+	On       bool
+	IsAdmin  bool
+	LastSeen string
+	// OwnBudget is set for a login that does not count toward the shared budget; the numbers
+	// are then its own.
+	OwnBudget          bool
+	Used, Budget, Left int
+}
+
+func (w *Web) overview(rw http.ResponseWriter, r *http.Request, csrf string) {
+	data := overviewPage{page: page{Title: "Overview", CSRF: csrf, LoggedIn: true}}
+	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
+		var err error
+		data.Children, err = w.childOverviews(tx)
+		return err
+	})
+	if err != nil {
+		w.serverError(rw, r, err)
+		return
+	}
+	w.render(rw, http.StatusOK, "overview", data)
+}
+
+func (w *Web) childOverviews(tx *store.Tx) ([]childOverview, error) {
+	now := w.now()
+	children, err := tx.Children()
+	if err != nil {
+		return nil, err
+	}
+	computers, err := tx.Computers()
+	if err != nil {
+		return nil, err
+	}
+	computerNames := map[int64]string{}
+	for _, computer := range computers {
+		computerNames[computer.ID] = computer.Name
+	}
+	logins, err := tx.Logins()
+	if err != nil {
+		return nil, err
+	}
+
+	var overviews []childOverview
+	for _, child := range children {
+		// A login-less "login" of the child is its shared budget.
+		input, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, now)
+		if err != nil {
+			return nil, err
+		}
+		overview := childOverview{
+			ID:     child.ID,
+			Name:   child.Name,
+			Used:   input.UsedMinutes,
+			Budget: input.Rules.BudgetMinutes[status.BudgetWeekday] + input.ExtraMinutes,
+			Left:   status.MinutesLeft,
+		}
+		for _, login := range logins {
+			if login.ChildID != child.ID {
+				continue
+			}
+			item := loginOverview{
+				Computer:  computerNames[login.ComputerID],
+				UID:       login.UID,
+				On:        now.Sub(login.LastSeen) <= loginIsOnWithin,
+				IsAdmin:   login.IsAdmin,
+				OwnBudget: login.OwnBudget != nil,
+				LastSeen:  "never",
+			}
+			if !login.LastSeen.IsZero() {
+				item.LastSeen = login.LastSeen.In(w.location).Format("Mon 15:04")
+			}
+			if item.OwnBudget {
+				ownInput, ownStatus, err := budgetStatus(tx, child, login, w.location, now)
+				if err != nil {
+					return nil, err
+				}
+				item.Used = ownInput.UsedMinutes
+				item.Budget = ownInput.Rules.BudgetMinutes[ownStatus.BudgetWeekday]
+				item.Left = ownStatus.MinutesLeft
+			}
+			overview.Logins = append(overview.Logins, item)
+		}
+		overviews = append(overviews, overview)
+	}
+	return overviews, nil
+}
