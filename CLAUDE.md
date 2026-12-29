@@ -12,7 +12,11 @@ time, with remote control by the parent. Go module `github.com/gentoomaniac/scre
 - `QUESTIONS.md`: questions asked while the user was away, with the default taken; answered ones
   move into `design/`.
 
-Everything that should outlast a session goes into these files, not only into Claude's memory.
+Everything that should outlast a session goes into these files, not into Claude's memory: this
+repo is the project's memory. `~/.claude/.../memory/` keeps only a pointer here. Scratch and
+temp files go under `~/.cache/screentime-work/` (never `/tmp`).
+
+Sessions may start in `~/git` (Remote Control runs there): work only in `~/git/screentime`.
 
 ## Rules
 
