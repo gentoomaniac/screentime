@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,11 +16,23 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// lockedBuffer is a buffer that several goroutines may log to.
+type lockedBuffer struct {
+	mu sync.Mutex
+	bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.Buffer.Write(p)
+}
+
 // captureLogs routes the log into the test, which fails on any warning or error line that
 // expectLogs did not name, and on any named one that never came.
 func captureLogs(t *testing.T, expectLogs ...string) {
 	t.Helper()
-	var buf bytes.Buffer
+	var buf lockedBuffer
 	previous := log.Logger
 	log.Logger = zerolog.New(&buf).Level(zerolog.WarnLevel)
 	t.Cleanup(func() {

@@ -12,9 +12,7 @@ A Go program running as a root systemd service on each computer.
 - **Polling:** reports and fetches the state as in [protocol.md](protocol.md).
 - **Warnings:** a KDE desktop notification in the user's session; a `wall`-style message on TTY
   and SSH sessions.
-- **Login check:** a PAM hook (e.g. `pam_exec` calling the client binary) asks the running
-  client over a local socket whether the user may log in. It works from local state, so logins
-  are checked while the server is down. Gentoo and Arch PAM stacks differ; both get documented.
+- **Login check:** see "Login check" below; the PAM lines are in [docs/pam.md](../docs/pam.md).
 - **Config:** see "Polling and the stored answer" below.
 
 ## Counting and local state
@@ -151,3 +149,27 @@ Decided with the user on 2026-12-29 (T8).
   pty can't be reached.
 - **Dry run:** `screentime-client run --dry-run` logs every action at info level instead of
   doing it.
+
+## Login check
+
+Decided with the user on 2026-12-29 (T9); how to set it up is in [docs/pam.md](../docs/pam.md).
+
+- **Socket:** `run` listens on `/run/screentime/check.sock` (`--socket`), directory 0755 and
+  socket 0666, owned by the client's user (root). The caller's uid comes from the kernel
+  (`SO_PEERCRED`): root may ask about any user, everybody else only about their own account, anything
+  else is answered `error not allowed` and logged as a warning. That is what lets KDE's lock
+  screen, which runs as the child, check itself. A stale socket file is replaced; anything else at
+  the path is refused, which is logged as an error and does not stop counting or enforcing. One
+  request per connection, the line `check <username>`, at most 256 bytes, read within 2 s. The
+  answer is `allow`, `deny <reason>` (the `rules.Reason`) or `error <what>` for a malformed,
+  oversized, cut-off or timed-out request, an unknown caller or a name that is not the caller's.
+- **Open to everybody, so it must survive them:** at most 32 requests are served at once; further
+  connections are closed unanswered (logged at debug, at most once a second), and the asker decides
+  for itself. A failed accept is logged and retried after 5 ms, doubling up to 1 s, as net/http
+  does. A request has 4 s in all: the decision (with the user name lookup, which can hang on an
+  unreachable directory service) runs in a goroutine the request waits for with a timer; on expiry
+  it is answered `error timeout`, the slot is freed and shutdown does not wait for it.
+- **Decision:** `State.Status(uid, now)` of the running counter: a managed uid that is not allowed
+  is denied; unmanaged, unknown user names and a status that can't be worked out (logged) are
+  allowed, as the check must never lock out the parents too. Grants and extra minutes count at
+  once, since Status has them.

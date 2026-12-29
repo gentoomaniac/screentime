@@ -50,6 +50,7 @@ type runCmd struct {
 	stateFileFlag
 	Config string        `default:"/etc/screentime/client.toml" help:"Server address and token; without it nothing is polled."`
 	Tick   time.Duration `default:"1s" help:"How often the time passed is counted and the limits are enforced."`
+	Socket string        `default:"/run/screentime/check.sock" help:"Where the PAM login check asks; anyone may ask about themselves, root about anyone."`
 	DryRun bool          `help:"Log what would be locked, logged out or notified instead of doing it."`
 }
 
@@ -76,6 +77,14 @@ func (cmd *runCmd) Run() error {
 	}
 
 	var background sync.WaitGroup
+	// A socket that can't be made is logged, not fatal: counting and enforcing go on, and the
+	// login check falls back to the state file.
+	if listener, err := client.ListenCheckSocket(cmd.Socket); err != nil {
+		log.Error().Err(err).Msg("no login check socket")
+	} else {
+		server := client.NewCheckServer(counter, client.SystemUIDLookup, clock.Wall)
+		background.Go(func() { server.Serve(ctx, listener) })
+	}
 	var takeCommands func() []client.PendingCommand
 	if poller := cmd.poller(counter); poller != nil {
 		takeCommands = poller.TakeCommands

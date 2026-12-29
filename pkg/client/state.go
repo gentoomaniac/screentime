@@ -119,7 +119,7 @@ func SaveState(path string, state State) error {
 	}
 
 	dir := filepath.Dir(path)
-	if err := secureDir(dir); err != nil {
+	if err := ownedDir(dir, 0o700); err != nil {
 		return err
 	}
 	// CreateTemp makes the file 0600.
@@ -154,21 +154,21 @@ func SaveState(path string, state State) error {
 	return nil
 }
 
-// secureDir creates the state directory, or narrows an existing one to 0700. A directory
-// owned by someone else is refused: its owner could swap the state file.
-func secureDir(dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create state dir: %w", err)
+// ownedDir creates a directory, or sets the mode of an existing one. A directory
+// owned by someone else is refused: its owner could swap the files in it.
+func ownedDir(dir string, mode os.FileMode) error {
+	if err := os.MkdirAll(dir, mode); err != nil {
+		return fmt.Errorf("create dir: %w", err)
 	}
 	info, err := os.Stat(dir)
 	if err != nil {
-		return fmt.Errorf("stat state dir: %w", err)
+		return fmt.Errorf("stat dir: %w", err)
 	}
 	if owner := info.Sys().(*syscall.Stat_t).Uid; int(owner) != os.Geteuid() {
-		return fmt.Errorf("state dir %s is owned by uid %d, not %d", dir, owner, os.Geteuid())
+		return fmt.Errorf("dir %s is owned by uid %d, not %d", dir, owner, os.Geteuid())
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return fmt.Errorf("restrict state dir: %w", err)
+	if err := os.Chmod(dir, mode); err != nil {
+		return fmt.Errorf("set dir mode: %w", err)
 	}
 	return nil
 }
