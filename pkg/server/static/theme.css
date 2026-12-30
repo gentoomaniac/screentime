@@ -391,3 +391,37 @@ button.danger { background-color: var(--error); color: var(--on-error); }
 .tabs a:hover { background-color: color-mix(in srgb, currentColor 8%, transparent); }
 .tabs a[aria-current="page"] { color: var(--primary); border-block-end-color: var(--primary); }
 .tabs a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* ---- Time fields and the time picker (timepicker.js) ---- */
+.time-field { position: relative; display: inline-block; inline-size: 9rem; max-inline-size: 100%; }
+.time-field input[type=text] { padding-inline-end: 3rem; font-variant-numeric: tabular-nums; }
+.time-field button { position: absolute; inset-block: 0; inset-inline-end: .25rem; margin: auto 0; inline-size: 2.5rem; block-size: 2.5rem; }
+.time-picker { max-inline-size: min(22rem, calc(100vw - 2rem)); }
+.time-picker h2 { font-size: .875rem; font-weight: 500; color: var(--on-surface-variant); margin-bottom: .25rem; }
+.time-picker .help { margin: 0 0 1rem; }
+.time-inputs { display: flex; justify-content: center; align-items: center; gap: .5rem; }
+.time-part { display: flex; flex-direction: column; align-items: center; }
+.time-part button { margin: 0; }
+.time-part label { margin: .25rem 0; font-size: .75rem; }
+.time-part input {
+  inline-size: 5.5rem;
+  block-size: 4.5rem;
+  padding: 0;
+  text-align: center;
+  font-size: 2.75rem;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--surface-container-highest);
+  border: 2px solid transparent;
+  border-radius: .5rem;
+}
+.time-part input:focus-visible { background-color: var(--primary-container); color: var(--on-primary-container); border-color: var(--primary); outline: none; }
+.time-colon { font-size: 2.75rem; padding-block-end: 1.5rem; }
+.time-picker .dialog-actions { justify-content: space-between; }
+.time-picker .dialog-actions [data-end-of-day] { margin-inline-end: auto; }
+
+/* ---- The weekly rules editor ---- */
+.rules-notes { padding-inline-start: 1.25rem; margin: .5rem 0 1rem; }
+.window-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0; }
+.window-row button { margin: 0; }
+.rules-editor .times { margin-block: .75rem; }
+.rules-editor .day { margin-block: 1rem; }

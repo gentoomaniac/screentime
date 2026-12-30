@@ -42,6 +42,10 @@ jobs:
       - name: Go Test
         run: go test -race ./...
 
+      # The pure parts of the web page's JavaScript; node is on ubuntu-latest.
+      - name: JavaScript tests
+        run: scripts/test-js.sh
+
       # protoc is pinned to the version in the header of the committed .pb.go files
       # ("protoc v6.31.1" is release 31.1), so the generated code only differs when
       # a .proto file or a plugin version in go.mod changed without regenerating.

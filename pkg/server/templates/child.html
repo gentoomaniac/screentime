@@ -65,11 +65,16 @@
 {{end}}
 {{end}}
 {{/* One window of a day: a start and an end. Add copies the empty one from the day's <template>. */}}
-{{define "window-row"}}<div class="window-row" data-window>
-<input type="text" inputmode="numeric" autocomplete="off" pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]" placeholder="HH:MM" aria-label="{{.Day.Name}}, {{if eq .Kind "allowed"}}allowed{{else}}blocked{{end}} window, start" name="{{.Kind}}-start-{{.Day.Index}}" value="{{.Start}}">
+{{define "window-row"}}{{$kindText := "blocked"}}{{if eq .Kind "allowed"}}{{$kindText = "allowed"}}{{end}}{{$what := printf "%s, %s window" .Day.Name $kindText}}<div class="window-row" data-window>
+{{template "time-field" (args "Label" (print $what ", start") "Name" (printf "%s-start-%d" .Kind .Day.Index) "Value" .Start)}}
 <span aria-hidden="true">to</span>
-<input type="text" inputmode="numeric" autocomplete="off" pattern="(([01]?[0-9]|2[0-3]):[0-5][0-9])|24:00" placeholder="HH:MM" aria-label="{{.Day.Name}}, {{if eq .Kind "allowed"}}allowed{{else}}blocked{{end}} window, end" name="{{.Kind}}-end-{{.Day.Index}}" value="{{.End}}">
+{{template "time-field" (args "Label" (print $what ", end") "Name" (printf "%s-end-%d" .Kind .Day.Index) "Value" .End "EndOfDay" true)}}
 <button type="button" class="text" data-remove-window>Remove</button>
+</div>{{end}}
+{{/* A time as text, typed or picked: Label, Name, Value, EndOfDay if 24:00 is allowed and ID if a <label> names it. */}}
+{{define "time-field"}}<div class="time-field" data-time-field data-label="{{.Label}}"{{if .EndOfDay}} data-end-of-day{{end}}>
+<input type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM"{{with .ID}} id="{{.}}"{{else}} aria-label="{{$.Label}}"{{end}} pattern="{{if .EndOfDay}}(([01]?[0-9]|2[0-3]):[0-5][0-9])|24:00{{else}}([01]?[0-9]|2[0-3]):[0-5][0-9]{{end}}" name="{{.Name}}" value="{{.Value}}">
+<button type="button" class="circle transparent" data-pick-time aria-label="Pick a time: {{.Label}}">{{template "icon" "schedule"}}</button>
 </div>{{end}}
 {{/* The windows of one kind on one day, with Add. Windows is the list of windowForm. */}}
 {{define "window-list"}}{{$day := .Day}}{{$kind := .Kind}}<div class="windows" data-windows="{{$kind}}">
@@ -110,7 +115,7 @@
 {{end}}
 <h3>Budget day, warnings and log out</h3>
 <label for="reset">Budget day starts at</label>
-<input id="reset" type="text" inputmode="numeric" autocomplete="off" pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]" placeholder="HH:MM" name="reset" value="{{.Reset}}">
+{{template "time-field" (args "ID" "reset" "Label" "Budget day starts at" "Name" "reset" "Value" .Reset)}}
 <label for="warning">Warn when this many minutes are left (comma separated)</label>
 <input id="warning" type="text" name="warning" value="{{.Warning}}">
 <label for="grace">Minutes between locking and logging out</label>
@@ -120,4 +125,32 @@
 <p class="form-actions"><button>Save rules</button> <button type="button" class="quiet" data-reset-draft hidden>Reset draft</button></p>
 </form>
 </section>
+{{/* The time picker, shared by every time field. Outside the form: its fields are not posted. */}}
+<dialog id="time-picker" class="time-picker" aria-labelledby="time-picker-title" aria-describedby="time-picker-for">
+<h2 id="time-picker-title">Select time</h2>
+<p class="help" id="time-picker-for"></p>
+<form method="dialog" data-time-picker-form>
+<div class="time-inputs">
+<div class="time-part">
+<button type="button" class="circle transparent" data-step="hour" data-delta="1" aria-label="Hour up">{{template "icon" "keyboard_arrow_up"}}</button>
+<input type="text" inputmode="numeric" autocomplete="off" maxlength="2" name="hour" id="time-picker-hour" aria-describedby="time-picker-error">
+<label for="time-picker-hour">Hour</label>
+<button type="button" class="circle transparent" data-step="hour" data-delta="-1" aria-label="Hour down">{{template "icon" "keyboard_arrow_down"}}</button>
+</div>
+<span class="time-colon" aria-hidden="true">:</span>
+<div class="time-part">
+<button type="button" class="circle transparent" data-step="minute" data-delta="1" aria-label="Minute up">{{template "icon" "keyboard_arrow_up"}}</button>
+<input type="text" inputmode="numeric" autocomplete="off" maxlength="2" name="minute" id="time-picker-minute" aria-describedby="time-picker-error">
+<label for="time-picker-minute">Minute</label>
+<button type="button" class="circle transparent" data-step="minute" data-delta="-1" aria-label="Minute down">{{template "icon" "keyboard_arrow_down"}}</button>
+</div>
+</div>
+<p class="error" id="time-picker-error" role="alert" hidden></p>
+<div class="dialog-actions">
+<button type="button" class="text" data-end-of-day>End of day, 24:00</button>
+<button type="button" class="text" data-closes>Cancel</button>
+<button>OK</button>
+</div>
+</form>
+</dialog>
 {{end}}
