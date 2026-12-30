@@ -83,7 +83,8 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
   the child). It also holds the admin flag and when the client last reported it.
 - **Usage:** per login and budget day, the total minutes and the part of them used while the login
   was not allowed to be used ("overtime", T13); a lower report never replaces a higher, for each of
-  the two.
+  the two. The hourly use is kept the same way per login, budget day and hour (minutes, 0 to 23
+  in the server time zone); unlinking a login deletes it.
 - **Extra minutes:** per child and budget day. They add to the **shared budget only**: a login
   with an own budget doesn't get them in v1.
 - **Grant:** one row per child (end, counts or not); a new one replaces it, an ended one is

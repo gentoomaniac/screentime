@@ -87,6 +87,14 @@ var migrations = []string{`
 		answered        INTEGER, -- unix milliseconds; NULL while pending
 		PRIMARY KEY (child_id, id)
 	);
+`, `
+	CREATE TABLE hour_usage (
+		login_id   INTEGER NOT NULL REFERENCES logins(id),
+		budget_day TEXT NOT NULL,
+		hour       INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23), -- wall-clock hour in the server time zone
+		minutes    INTEGER NOT NULL,
+		PRIMARY KEY (login_id, budget_day, hour)
+	);
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

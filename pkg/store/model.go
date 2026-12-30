@@ -313,6 +313,40 @@ func (tx *Tx) RecordReport(loginID int64, budgetDay string, minutes, overtimeMin
 	return err
 }
 
+// RecordHours stores a login's minutes per hour (0 to 23) of a budget day, keeping the larger of
+// the old and new value of each hour, like RecordReport.
+func (tx *Tx) RecordHours(loginID int64, budgetDay string, minutes map[int]int) error {
+	for hour, hourMinutes := range minutes {
+		_, err := tx.tx.ExecContext(tx.ctx, `
+			INSERT INTO hour_usage (login_id, budget_day, hour, minutes) VALUES (?, ?, ?, ?)
+			ON CONFLICT (login_id, budget_day, hour) DO UPDATE SET minutes = max(minutes, excluded.minutes)`,
+			loginID, budgetDay, hour, hourMinutes)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HourMinutes returns a login's stored minutes per hour of a budget day; hours without are absent.
+func (tx *Tx) HourMinutes(loginID int64, budgetDay string) (map[int]int, error) {
+	rows, err := tx.tx.QueryContext(tx.ctx,
+		"SELECT hour, minutes FROM hour_usage WHERE login_id = ? AND budget_day = ?", loginID, budgetDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	minutes := map[int]int{}
+	for rows.Next() {
+		var hour, hourMinutes int
+		if err := rows.Scan(&hour, &hourMinutes); err != nil {
+			return nil, err
+		}
+		minutes[hour] = hourMinutes
+	}
+	return minutes, rows.Err()
+}
+
 // UsedMinutes is what a login's budget has used on a budget day: for a login with an own budget
 // its own total, otherwise the sum over all the child's logins on the shared budget.
 func (tx *Tx) UsedMinutes(login Login, budgetDay string) (int, error) {
@@ -436,10 +470,11 @@ func (tx *Tx) TakeCommands(loginID int64) ([]screentimev1.Command, error) {
 	return commands, err
 }
 
-// UnlinkLogin removes a login with its reported usage and pending commands.
+// UnlinkLogin removes a login with its reported usage, hourly use and pending commands.
 func (tx *Tx) UnlinkLogin(loginID int64) error {
 	for _, query := range []string{
 		"DELETE FROM usage WHERE login_id = ?",
+		"DELETE FROM hour_usage WHERE login_id = ?",
 		"DELETE FROM commands WHERE login_id = ?",
 		"DELETE FROM logins WHERE id = ?",
 	} {

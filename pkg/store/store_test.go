@@ -50,7 +50,7 @@ func TestOpenMigratesEmptyDatabase(t *testing.T) {
 	}
 	defer s.Close()
 
-	want := []string{"children", "commands", "computers", "extra_minutes", "grants", "logins", "requests", "settings", "usage"}
+	want := []string{"children", "commands", "computers", "extra_minutes", "grants", "hour_usage", "logins", "requests", "settings", "usage"}
 	if got := tableNames(t, s); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
@@ -362,6 +362,9 @@ func TestUnlinkLoginAndRemoveComputerDeleteTheirRows(t *testing.T) {
 			if err := tx.RecordReport(login.ID, "2026-12-29", 5, 3, false, time.Unix(0, 0)); err != nil {
 				return err
 			}
+			if err := tx.RecordHours(login.ID, "2026-12-29", map[int]int{9: 4}); err != nil {
+				return err
+			}
 			logins = append(logins, login)
 		}
 		if err := tx.AddCommand(anna.ID, screentimev1.Command_COMMAND_LOCK_NOW); err != nil {
@@ -397,6 +400,16 @@ func TestUnlinkLoginAndRemoveComputerDeleteTheirRows(t *testing.T) {
 		if diff := cmp.Diff(map[string]int{"2026-12-29": 3}, overtime); err != nil || diff != "" {
 			t.Errorf("overtime differs (-want +got), %v:\n%s", err, diff)
 		}
+		for _, gone := range []Login{logins[0], logins[1]} {
+			hours, err := tx.HourMinutes(gone.ID, "2026-12-29")
+			if err != nil || len(hours) != 0 {
+				t.Errorf("hours of login %d = %v, %v; want none", gone.ID, hours, err)
+			}
+		}
+		hours, err := tx.HourMinutes(logins[2].ID, "2026-12-29")
+		if diff := cmp.Diff(map[int]int{9: 4}, hours); err != nil || diff != "" {
+			t.Errorf("hours of the laptop's login differ (-want +got), %v:\n%s", err, diff)
+		}
 		return nil
 	})
 	if err != nil {
@@ -414,6 +427,7 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 	// child in it. Columns added since are dropped too, so their migrations can run again: a later
 	// migration has to add its undoing to this list, and the version number below stays at 3.
 	for _, statement := range []string{
+		"DROP TABLE hour_usage",
 		"DROP TABLE requests",
 		"ALTER TABLE usage DROP COLUMN overtime_minutes",
 		"ALTER TABLE children DROP COLUMN logout_after_grace",
@@ -518,6 +532,46 @@ func TestOvertimeIsSummedPerBudgetDayAndNeverLowered(t *testing.T) {
 		}
 		if diff := cmp.Diff(map[string]int{"2026-12-29": 7}, got); diff != "" {
 			t.Errorf("Ben's overtime differs (-want +got):\n%s", diff)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHourMinutesNeverLowered(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		if _, err := tx.AddChild("Anna"); err != nil {
+			return err
+		}
+		if _, _, err := tx.AddComputer("desk"); err != nil {
+			return err
+		}
+		login, err := tx.LinkLogin("Anna", "desk", 1000, nil)
+		if err != nil {
+			return err
+		}
+		for _, report := range []map[int]int{{8: 30, 9: 10}, {8: 20, 9: 15, 23: 1}} {
+			if err := tx.RecordHours(login.ID, "2026-12-29", report); err != nil {
+				return err
+			}
+		}
+
+		got, err := tx.HourMinutes(login.ID, "2026-12-29")
+		if err != nil {
+			return err
+		}
+		if diff := cmp.Diff(map[int]int{8: 30, 9: 15, 23: 1}, got); diff != "" {
+			t.Errorf("hours differ (-want +got):\n%s", diff)
+		}
+		if err := tx.RecordHours(login.ID, "2026-12-29", map[int]int{24: 1}); err == nil {
+			t.Error("hour 24 was stored")
 		}
 		return nil
 	})

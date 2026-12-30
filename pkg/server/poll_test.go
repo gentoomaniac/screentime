@@ -473,3 +473,55 @@ func TestPollStoresOvertimeAndNeverLowersIt(t *testing.T) {
 		return nil
 	})
 }
+
+func (e *env) hourMinutes(uid uint32, budgetDay string) map[int]int {
+	e.t.Helper()
+	var hours map[int]int
+	e.inTx(func(tx *store.Tx) error {
+		logins, err := tx.Logins()
+		if err != nil {
+			return err
+		}
+		for _, login := range logins {
+			if login.UID == uid {
+				hours, err = tx.HourMinutes(login.ID, budgetDay)
+				return err
+			}
+		}
+		e.t.Fatalf("no login with uid %d", uid)
+		return nil
+	})
+	return hours
+}
+
+func TestPollStoresHoursAndKeepsTheLarger(t *testing.T) {
+	e := newEnv(t)
+	e.link("desktop", 1000, nil)
+
+	withHours := func(hours ...*screentimev1.HourUsage) *screentimev1.LoginReport {
+		r := report(1000, "2026-12-29", 50)
+		r.Hours = hours
+		return r
+	}
+	e.poll("desktop", withHours(&screentimev1.HourUsage{Hour: 9, Minutes: 30}, &screentimev1.HourUsage{Hour: 10, Minutes: 20}))
+	e.poll("desktop", withHours(&screentimev1.HourUsage{Hour: 9, Minutes: 25}, &screentimev1.HourUsage{Hour: 10, Minutes: 21}))
+
+	if diff := cmp.Diff(map[int]int{9: 30, 10: 21}, e.hourMinutes(1000, "2026-12-29")); diff != "" {
+		t.Errorf("hours differ (-want +got):\n%s", diff)
+	}
+}
+
+func TestPollNeverFailsOnHourlyData(t *testing.T) {
+	e := newEnv(t)
+	e.link("desktop", 1000, nil)
+	r := report(1000, "2026-12-29", 50)
+	r.Hours = []*screentimev1.HourUsage{{Hour: 2, Minutes: 120}, {Hour: 3, Minutes: 7}, {Hour: 24, Minutes: 1}, {Hour: 9, Minutes: 1 << 31}}
+
+	got := e.poll("desktop", r)
+
+	// The totals are stored and answered; the hours are cut to 60 minutes or dropped.
+	assertResponse(t, got, e.wantResponse(map[uint32]*screentimev1.LoginState{1000: state("2026-12-29", 70)}))
+	if diff := cmp.Diff(map[int]int{2: 60, 3: 7, 9: 60}, e.hourMinutes(1000, "2026-12-29")); diff != "" {
+		t.Errorf("hours differ (-want +got):\n%s", diff)
+	}
+}

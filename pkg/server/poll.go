@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
+	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
@@ -62,6 +63,9 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 			}
 			err := tx.RecordReport(logins[index].ID, report.BudgetDay, int(report.UsedMinutes), int(report.OvertimeMinutes), report.IsAdmin, now)
 			if err != nil {
+				return err
+			}
+			if err := tx.RecordHours(logins[index].ID, report.BudgetDay, hourMinutes(report)); err != nil {
 				return err
 			}
 			if report.OpenRequest != nil {
@@ -151,6 +155,24 @@ var requestStatesToProto = map[store.RequestState]screentimev1.RequestState{
 	store.RequestPending:  screentimev1.RequestState_REQUEST_STATE_PENDING,
 	store.RequestApproved: screentimev1.RequestState_REQUEST_STATE_APPROVED,
 	store.RequestDenied:   screentimev1.RequestState_REQUEST_STATE_DENIED,
+}
+
+// hourMinutes is the report's minutes per hour. The hourly use is only for the statistics, so it
+// never fails a poll: an hour that doesn't exist is dropped and more than 60 minutes (a client
+// that counted the repeated hour of a clock change twice) are cut to 60.
+func hourMinutes(report *screentimev1.LoginReport) map[int]int {
+	hours := map[int]int{}
+	for _, usage := range report.Hours {
+		if usage.Hour > 23 {
+			log.Debug().Uint32("uid", report.Uid).Uint32("hour", usage.Hour).Msg("ignoring an hour that does not exist")
+			continue
+		}
+		if usage.Minutes > 60 {
+			log.Debug().Uint32("uid", report.Uid).Uint32("hour", usage.Hour).Uint32("minutes", usage.Minutes).Msg("cutting an hour to 60 minutes")
+		}
+		hours[int(usage.Hour)] = max(hours[int(usage.Hour)], int(min(usage.Minutes, 60)))
+	}
+	return hours
 }
 
 // offerRequest checks a login's open request and stores it as its child's current one.
