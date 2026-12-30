@@ -119,7 +119,6 @@ p { margin: .5rem 0; }
 small { color: var(--on-surface-variant); }
 code { word-break: break-all; }
 hr { border: 0; border-top: 1px solid var(--outline-variant); margin: 1rem 0; }
-.error { color: var(--error); }
 .warning { color: var(--on-surface-amber); font-weight: 600; }
 .on { color: var(--primary); }
 .muted { color: var(--on-surface-variant); }

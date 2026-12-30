@@ -1,8 +1,8 @@
 {{define "content"}}
 <form method="post" action="/login">
-{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+{{with .Error}}{{template "error-message" .}}{{end}}
 <label for="password">Password</label>
-<input id="password" type="password" name="password" autocomplete="current-password" autofocus>
+<input id="password" type="password" name="password" autocomplete="current-password" autofocus{{if .Error}} aria-invalid="true" aria-describedby="page-error"{{end}}>
 <p><button>Log in</button></p>
 </form>
 {{end}}

@@ -1,5 +1,5 @@
 {{define "content"}}
-{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{with .Error}}{{template "error-message" .}}{{end}}
 {{if .Requests}}
 <section class="requests" aria-labelledby="requests-title">
 <h2 id="requests-title">Asking for more time</h2>
@@ -59,7 +59,7 @@
 <form method="post" action="/children">
 {{template "csrf" .}}
 <label for="name">Name</label>
-<input id="name" type="text" name="name">
+<input id="name" type="text" name="name"{{if .Error}} aria-invalid="true" aria-describedby="page-error"{{end}}>
 <p><button>{{template "icon" "person_add"}} Add child</button></p>
 </form>
 </section>

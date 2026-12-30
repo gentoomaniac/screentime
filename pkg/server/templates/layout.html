@@ -1,3 +1,5 @@
+{{/* What went wrong with a whole page, in Material's error colours. */}}
+{{define "error-message"}}<div class="error-container problems" id="page-error" role="alert">{{.}}</div>{{end}}
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
 {{define "grant"}}
 {{if .Until}}<p class="on">Unlocked until {{.Until}}, {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}.</p>

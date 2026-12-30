@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -113,5 +114,27 @@ func TestManifestColoursFollowTheTheme(t *testing.T) {
 	body := e.get("/manifest.webmanifest").Body.String()
 	if !strings.Contains(body, `"theme_color": "#006a6a"`) {
 		t.Errorf("manifest = %s, want the teal as theme colour", body)
+	}
+}
+
+func TestRefusedFormsShowTheErrorInMaterialColoursAndLinkItToTheField(t *testing.T) {
+	e := newWebEnv(t)
+	login := e.tryLogin("wrong", "").Body.String()
+	e.logIn()
+	overview := e.post("/children", url.Values{"name": {""}}).Body.String()
+	computers := e.post("/computers", url.Values{"name": {""}}).Body.String()
+
+	for path, page := range map[string]string{"/login": login, "/": overview, "/computers": computers} {
+		if !strings.Contains(page, `<div class="error-container problems" id="page-error" role="alert">`) {
+			t.Errorf("%s shows its error without the error container", path)
+		}
+		if strings.Contains(page, `class="error"`) {
+			t.Errorf("%s still has Beer's solid error bar", path)
+		}
+	}
+	for path, page := range map[string]string{"/login": login, "/": overview} {
+		if !strings.Contains(page, `aria-invalid="true" aria-describedby="page-error"`) {
+			t.Errorf("%s does not link its error to the field", path)
+		}
 	}
 }

@@ -1,5 +1,5 @@
 {{define "content"}}
-{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+{{with .Error}}{{template "error-message" .}}{{end}}
 {{range .Computers}}
 <section>
 <div class="card-head"><h2>{{.Name}}</h2><div class="menu-wrap" data-menu data-ui>
