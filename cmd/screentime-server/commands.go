@@ -79,7 +79,7 @@ func (c *ServeCmd) Run(data *DataConfig) error {
 	pusher := server.NewPusher(db, vapidKeys, c.PushContact)
 
 	mux := http.NewServeMux()
-	mux.Handle(screentimev1connect.NewClientServiceHandler(&server.ClientService{Store: db, Location: location, Now: time.Now}))
+	mux.Handle(screentimev1connect.NewClientServiceHandler(&server.ClientService{Store: db, Location: location, Now: time.Now, Pusher: pusher}))
 	server.NewWeb(db, location, time.Now, server.Fingerprint(cert), pusher).Register(mux)
 	httpServer := &http.Server{
 		Addr:              c.Listen,

@@ -150,7 +150,7 @@ func TestPruneHistoryDeletesOnlyOlderRowsOfTheChild(t *testing.T) {
 				id string
 				at time.Time
 			}{{"old", before.Add(-time.Millisecond)}, {"edge", before}, {"new", before.Add(time.Millisecond)}} {
-				if err := tx.OfferRequest(child.ID, TimeRequest{ID: made.id, SpanMinutes: 15, Made: made.at}, before.Add(time.Hour)); err != nil {
+				if _, err := tx.OfferRequest(child.ID, TimeRequest{ID: made.id, SpanMinutes: 15, Made: made.at}, before.Add(time.Hour)); err != nil {
 					return err
 				}
 			}
@@ -228,7 +228,7 @@ func TestPruneHistoryKeepsTheRequestsStillInUse(t *testing.T) {
 		}
 		offer := func(child Child, id string, made time.Duration, state RequestState, answered time.Duration) {
 			t.Helper()
-			if err := tx.OfferRequest(child.ID, TimeRequest{ID: id, SpanMinutes: 15, Made: now.Add(-made)}, now); err != nil {
+			if _, err := tx.OfferRequest(child.ID, TimeRequest{ID: id, SpanMinutes: 15, Made: now.Add(-made)}, now); err != nil {
 				t.Fatal(err)
 			}
 			if state != RequestPending {

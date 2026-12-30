@@ -28,7 +28,7 @@ func TestOfferedRequestsAreKeptByIdAndNeverComeBack(t *testing.T) {
 		}
 		offer := func(r TimeRequest, at time.Time) {
 			t.Helper()
-			if err := tx.OfferRequest(anna.ID, r, at); err != nil {
+			if _, err := tx.OfferRequest(anna.ID, r, at); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -102,7 +102,7 @@ func TestOnlyTheRequestRequestPicksCanBeAnswered(t *testing.T) {
 			return err
 		}
 		for _, id := range []string{"first", "second"} {
-			if err := tx.OfferRequest(anna.ID, TimeRequest{ID: id, SpanMinutes: 15, Made: same}, now); err != nil {
+			if _, err := tx.OfferRequest(anna.ID, TimeRequest{ID: id, SpanMinutes: 15, Made: same}, now); err != nil {
 				return err
 			}
 		}
@@ -135,14 +135,14 @@ func TestARequestOlderThanTheRetentionIsNotStored(t *testing.T) {
 		}
 		year := 365 * 24 * time.Hour
 		old := TimeRequest{ID: "old", SpanMinutes: 15, Made: now.Add(-year - time.Millisecond)}
-		if err := tx.OfferRequest(anna.ID, old, now); err != nil {
+		if _, err := tx.OfferRequest(anna.ID, old, now); err != nil {
 			return err
 		}
 		if _, found, err := tx.Request(anna.ID, now); err != nil || found {
 			t.Errorf("a request older than the retention: found %v, %v; want none", found, err)
 		}
 		edge := TimeRequest{ID: "edge", SpanMinutes: 15, Made: now.Add(-year)}
-		if err := tx.OfferRequest(anna.ID, edge, now); err != nil {
+		if _, err := tx.OfferRequest(anna.ID, edge, now); err != nil {
 			return err
 		}
 		if got, found, err := tx.Request(anna.ID, now); err != nil || !found || got.ID != "edge" {

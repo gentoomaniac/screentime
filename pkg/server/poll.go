@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -25,6 +26,8 @@ type ClientService struct {
 	Store    *store.Store
 	Location *time.Location
 	Now      func() time.Time
+	// Pusher tells the parents' devices about new time requests.
+	Pusher *Pusher
 }
 
 // Poll stores what the computer reported and answers with the rules and state of each login
@@ -41,6 +44,7 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 		ServerTime: timestamppb.New(now),
 		Logins:     map[uint32]*screentimev1.LoginState{},
 	}
+	var asked []requestAsked
 	err := c.Store.InTx(ctx, func(tx *store.Tx) error {
 		computer, err := tx.ComputerByToken(token)
 		if errors.Is(err, store.ErrNotFound) {
@@ -70,8 +74,16 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 				return err
 			}
 			if report.OpenRequest != nil {
-				if err := offerRequest(tx, logins[index].ChildID, report.Uid, report.OpenRequest, now); err != nil {
+				stored, err := offerRequest(tx, logins[index].ChildID, report.Uid, report.OpenRequest, now)
+				if err != nil {
 					return err
+				}
+				if stored {
+					child, err := tx.ChildByID(logins[index].ChildID)
+					if err != nil {
+						return err
+					}
+					asked = append(asked, requestAsked{child: child, request: report.OpenRequest})
 				}
 			}
 		}
@@ -92,7 +104,29 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	// Only now that the transaction has committed: a push for a request that was rolled back would
+	// send the parent to one that doesn't exist.
+	for _, ask := range asked {
+		c.Pusher.Notify(store.PushKindRequests, ask.message())
+	}
 	return connect.NewResponse(response), nil
+}
+
+// requestAsked is a request that Poll stored as new.
+type requestAsked struct {
+	child   store.Child
+	request *screentimev1.TimeRequest
+}
+
+// message is the push for the parents: "Anna asks for 1 hour", the note below it, and a tap opens
+// the child's page with the approval form.
+func (a requestAsked) message() PushMessage {
+	return PushMessage{
+		Title: fmt.Sprintf("%s asks for %s", a.child.Name, spanLabel(int(a.request.SpanMinutes))),
+		Body:  a.request.Note,
+		Tag:   fmt.Sprintf("request-%d-%s", a.child.ID, a.request.Id),
+		URL:   fmt.Sprintf("/children/%d?approve=%s", a.child.ID, url.QueryEscape(a.request.Id)),
+	}
 }
 
 func (c *ClientService) loginState(tx *store.Tx, login store.Login, now time.Time) (*screentimev1.LoginState, error) {
@@ -196,10 +230,11 @@ func hourMinutes(report *screentimev1.LoginReport) map[int]int {
 	return hours
 }
 
-// offerRequest checks a login's open request and stores it as its child's current one.
-func offerRequest(tx *store.Tx, childID int64, uid uint32, request *screentimev1.TimeRequest, now time.Time) error {
+// offerRequest checks a login's open request and stores it as its child's current one, and says
+// whether it was new.
+func offerRequest(tx *store.Tx, childID int64, uid uint32, request *screentimev1.TimeRequest, now time.Time) (bool, error) {
 	if err := validateRequest(request); err != nil {
-		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("uid %d: request: %w", uid, err))
+		return false, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("uid %d: request: %w", uid, err))
 	}
 	return tx.OfferRequest(childID, store.TimeRequest{
 		ID:          request.Id,

@@ -16,14 +16,23 @@ import (
 // pollAs reports to the server as the computer, the way a client does.
 func (e *webEnv) pollAs(token string, reports ...*screentimev1.LoginReport) *screentimev1.PollResponse {
 	e.t.Helper()
-	service := &ClientService{Store: e.store, Location: time.UTC, Now: func() time.Time { return e.now }}
+	response, err := e.pollAsError(token, reports...)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return response
+}
+
+func (e *webEnv) pollAsError(token string, reports ...*screentimev1.LoginReport) (*screentimev1.PollResponse, error) {
+	e.t.Helper()
+	service := &ClientService{Store: e.store, Location: time.UTC, Now: func() time.Time { return e.now }, Pusher: e.pusher}
 	request := connect.NewRequest(&screentimev1.PollRequest{Logins: reports})
 	request.Header().Set("Authorization", "Bearer "+token)
 	response, err := service.Poll(context.Background(), request)
 	if err != nil {
-		e.t.Fatal(err)
+		return nil, err
 	}
-	return response.Msg
+	return response.Msg, nil
 }
 
 func (e *webEnv) addComputer(name string) (store.Computer, string) {

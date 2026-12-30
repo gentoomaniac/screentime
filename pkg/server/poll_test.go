@@ -40,7 +40,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { _ = db.Close() })
 
 	e := &env{t: t, store: db, now: time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC), tokens: map[string]string{}}
-	service := &ClientService{Store: db, Location: time.UTC, Now: func() time.Time { return e.now }}
+	service := &ClientService{Store: db, Location: time.UTC, Now: func() time.Time { return e.now }, Pusher: newTestPusher(t, db)}
 	mux := http.NewServeMux()
 	mux.Handle(screentimev1connect.NewClientServiceHandler(service))
 	httpServer := httptest.NewServer(mux)

@@ -17,7 +17,10 @@ import (
 func (e *webEnv) askForTime(id string, spanMinutes int, note string) store.TimeRequest {
 	e.t.Helper()
 	request := store.TimeRequest{ID: id, SpanMinutes: spanMinutes, Note: note, Made: e.now.Add(-time.Minute), State: store.RequestPending}
-	e.inTx(func(tx *store.Tx) error { return tx.OfferRequest(e.anna.ID, request, e.now) })
+	e.inTx(func(tx *store.Tx) error {
+		_, err := tx.OfferRequest(e.anna.ID, request, e.now)
+		return err
+	})
 	return request
 }
 
@@ -124,7 +127,8 @@ func TestApprovingARequestThatIsGoneChangesNothing(t *testing.T) {
 	e.logIn()
 	e.askForTime("r1", 60, "")
 	e.inTx(func(tx *store.Tx) error {
-		return tx.OfferRequest(e.anna.ID, store.TimeRequest{ID: "r2", SpanMinutes: 15, Made: e.now}, e.now)
+		_, err := tx.OfferRequest(e.anna.ID, store.TimeRequest{ID: "r2", SpanMinutes: 15, Made: e.now}, e.now)
+		return err
 	})
 	before := e.dump()
 

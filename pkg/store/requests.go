@@ -44,22 +44,26 @@ type TimeRequest struct {
 // replaced, or one that was answered, changes nothing. A time in the future is cut to now once, on
 // first receipt, so a wrong clock can't keep later requests from being the newest. A request older
 // than the retention is not stored: the daily prune would delete it, and a client that was
-// offline for that long would bring it back.
-func (tx *Tx) OfferRequest(childID int64, request TimeRequest, now time.Time) error {
+// offline for that long would bring it back. It reports whether the request is new, so was stored.
+func (tx *Tx) OfferRequest(childID int64, request TimeRequest, now time.Time) (stored bool, err error) {
 	made := min(request.Made.UnixMilli(), now.UnixMilli())
 	retention, err := tx.Retention()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if oldest, kept := retention.Cutoff(now); kept && made < oldest.UnixMilli() {
 		log.Debug().Int64("child", childID).Str("request", request.ID).Msg("ignoring a request older than the kept ones")
-		return nil
+		return false, nil
 	}
-	_, err = tx.tx.ExecContext(tx.ctx, `
+	result, err := tx.tx.ExecContext(tx.ctx, `
 		INSERT OR IGNORE INTO requests (child_id, id, span_minutes, note, made, state, granted_minutes, answered)
 		VALUES (?, ?, ?, ?, ?, ?, 0, NULL)`,
 		childID, request.ID, request.SpanMinutes, request.Note, made, RequestPending)
-	return err
+	if err != nil {
+		return false, err
+	}
+	inserted, err := result.RowsAffected()
+	return inserted > 0, err
 }
 
 // Request returns the child's current request, the newest one; found is false if there is none,

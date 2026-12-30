@@ -49,7 +49,7 @@ func (e *webEnv) seedHistory(days int, computers ...string) {
 				continue
 			}
 			request := store.TimeRequest{ID: fmt.Sprintf("request-%d", day), SpanMinutes: 30, Made: at}
-			if err := tx.OfferRequest(e.anna.ID, request, at); err != nil {
+			if _, err := tx.OfferRequest(e.anna.ID, request, at); err != nil {
 				return err
 			}
 			if day%14 == 0 {

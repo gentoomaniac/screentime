@@ -20,6 +20,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -120,23 +121,32 @@ type pushService struct {
 	*httptest.Server
 	requests chan pushRequest
 	status   int
-	// hang makes a request wait until the client gives up.
-	hang bool
+	// hang makes a request wait until the client gives up or unblock is called.
+	hang    bool
+	release chan struct{}
+	once    sync.Once
 }
+
+// unblock lets the hanging requests go.
+func (s *pushService) unblock() { s.once.Do(func() { close(s.release) }) }
 
 func newPushService(t testing.TB) *pushService {
 	t.Helper()
-	s := &pushService{requests: make(chan pushRequest, 16), status: http.StatusCreated}
+	s := &pushService{requests: make(chan pushRequest, 16), status: http.StatusCreated, release: make(chan struct{})}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		s.requests <- pushRequest{endpointPath: r.URL.Path, header: r.Header, body: body}
 		if s.hang {
-			<-r.Context().Done()
+			select {
+			case <-r.Context().Done():
+			case <-s.release:
+			}
 			return
 		}
 		rw.WriteHeader(s.status)
 	}))
 	t.Cleanup(s.Close)
+	t.Cleanup(s.unblock) // runs before Close, which waits for the requests
 	return s
 }
 

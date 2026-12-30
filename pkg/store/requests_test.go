@@ -32,25 +32,30 @@ func TestRequestsLifecycle(t *testing.T) {
 			return r
 		}
 		steps := []struct {
-			name      string
-			do        func() error
-			at        time.Time
-			want      TimeRequest
-			wantFound bool
+			name       string
+			do         func() (stored bool, err error)
+			wantStored bool
+			at         time.Time
+			want       TimeRequest
+			wantFound  bool
 		}{
-			{"none yet", func() error { return nil }, now, TimeRequest{}, false},
-			{"offered", func() error { return tx.OfferRequest(anna.ID, first, now) }, now, pending(first), true},
-			{"the same one again changes nothing", func() error { return tx.OfferRequest(anna.ID, first, now) }, now, pending(first), true},
-			{"a newer one replaces it", func() error { return tx.OfferRequest(anna.ID, second, now) }, now, pending(second), true},
-			{"the replaced one reported again is ignored", func() error { return tx.OfferRequest(anna.ID, first, now) }, now, pending(second), true},
-			{"a request from the future is taken as made now", func() error {
+			{"none yet", func() (bool, error) { return false, nil }, false, now, TimeRequest{}, false},
+			{"offered", func() (bool, error) { return tx.OfferRequest(anna.ID, first, now) }, true, now, pending(first), true},
+			{"the same one again changes nothing", func() (bool, error) { return tx.OfferRequest(anna.ID, first, now) }, false, now, pending(first), true},
+			{"a newer one replaces it", func() (bool, error) { return tx.OfferRequest(anna.ID, second, now) }, true, now, pending(second), true},
+			{"the replaced one reported again is ignored", func() (bool, error) { return tx.OfferRequest(anna.ID, first, now) }, false, now, pending(second), true},
+			{"a request from the future is taken as made now", func() (bool, error) {
 				return tx.OfferRequest(anna.ID, TimeRequest{ID: "c", SpanMinutes: 15, Made: now.Add(time.Hour)}, now)
-			}, now, pending(TimeRequest{ID: "c", SpanMinutes: 15, Made: now}), true},
+			}, true, now, pending(TimeRequest{ID: "c", SpanMinutes: 15, Made: now}), true},
 		}
 		for _, step := range steps {
-			if err := step.do(); err != nil {
+			stored, err := step.do()
+			if err != nil {
 				t.Errorf("%s: %v", step.name, err)
 				continue
+			}
+			if stored != step.wantStored {
+				t.Errorf("%s: stored = %v, want %v", step.name, stored, step.wantStored)
 			}
 			got, found, err := tx.Request(anna.ID, step.at)
 			if err != nil {
@@ -99,7 +104,7 @@ func TestRequestsLifecycle(t *testing.T) {
 
 		// A new request replaces an answered one and is pending again.
 		fresh := TimeRequest{ID: "d", SpanMinutes: 120, Made: now.Add(time.Second)}
-		if err := tx.OfferRequest(anna.ID, fresh, now.Add(time.Minute)); err != nil {
+		if _, err := tx.OfferRequest(anna.ID, fresh, now.Add(time.Minute)); err != nil {
 			return err
 		}
 		got, _, err = tx.Request(anna.ID, now.Add(time.Minute))

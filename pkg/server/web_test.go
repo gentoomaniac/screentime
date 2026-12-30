@@ -64,16 +64,7 @@ func newWebEnv(t testing.TB) *webEnv {
 			t.Errorf("the web page logged: %s", e.logs.String())
 		}
 	})
-	vapidKeys, err := LoadVAPIDKeys(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.pusher = NewPusher(db, vapidKeys, "https://example.test/contact")
-	// The tests' push service is on loopback, which the real dialer refuses.
-	e.pusher.client.Transport = http.DefaultTransport
-	pushCtx, stopPusher := context.WithCancel(context.Background())
-	go e.pusher.Run(pushCtx)
-	t.Cleanup(stopPusher)
+	e.pusher = newTestPusher(t, db)
 	e.web = NewWeb(db, time.UTC, func() time.Time { return e.now }, "AB:CD", e.pusher)
 	e.mux = http.NewServeMux()
 	e.web.Register(e.mux)
@@ -91,6 +82,22 @@ func newWebEnv(t testing.TB) *webEnv {
 		return tx.SetPasswordHash(string(hash))
 	})
 	return e
+}
+
+// newTestPusher is a running pusher that stops with the test.
+func newTestPusher(t testing.TB, db *store.Store) *Pusher {
+	t.Helper()
+	keys, err := LoadVAPIDKeys(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pusher := NewPusher(db, keys, "https://example.test/contact")
+	// The tests' push service is on loopback, which the real dialer refuses.
+	pusher.client.Transport = http.DefaultTransport
+	ctx, stop := context.WithCancel(context.Background())
+	go pusher.Run(ctx)
+	t.Cleanup(stop)
+	return pusher
 }
 
 func (e *webEnv) inTx(fn func(*store.Tx) error) {

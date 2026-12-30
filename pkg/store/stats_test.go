@@ -236,7 +236,7 @@ func TestRequestsPerWeekCountsByStateInTheServersTimeZone(t *testing.T) {
 			{"d", time.Date(2027, 1, 5, 10, 0, 0, 0, time.UTC), RequestApproved},
 			{"f", time.Date(2027, 1, 6, 0, 0, 0, 0, berlin), RequestApproved}, // after the range
 		} {
-			if err := tx.OfferRequest(f.anna.ID, TimeRequest{ID: request.id, SpanMinutes: 15, Made: request.made}, now); err != nil {
+			if _, err := tx.OfferRequest(f.anna.ID, TimeRequest{ID: request.id, SpanMinutes: 15, Made: request.made}, now); err != nil {
 				t.Fatal(err)
 			}
 			if request.state != RequestPending {
@@ -246,7 +246,7 @@ func TestRequestsPerWeekCountsByStateInTheServersTimeZone(t *testing.T) {
 				}
 			}
 		}
-		if err := tx.OfferRequest(f.ben.ID, TimeRequest{ID: "ben", SpanMinutes: 15, Made: time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)}, now); err != nil {
+		if _, err := tx.OfferRequest(f.ben.ID, TimeRequest{ID: "ben", SpanMinutes: 15, Made: time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)}, now); err != nil {
 			t.Fatal(err)
 		}
 

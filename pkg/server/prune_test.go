@@ -222,7 +222,7 @@ func (e *env) requestIDs() []string {
 func (e *env) askAnna(id string, ago, answeredAgo time.Duration) {
 	e.t.Helper()
 	e.inTx(func(tx *store.Tx) error {
-		if err := tx.OfferRequest(e.anna.ID, store.TimeRequest{ID: id, SpanMinutes: 15, Made: e.now.Add(-ago)}, e.now); err != nil {
+		if _, err := tx.OfferRequest(e.anna.ID, store.TimeRequest{ID: id, SpanMinutes: 15, Made: e.now.Add(-ago)}, e.now); err != nil {
 			return err
 		}
 		if answeredAgo == 0 {
