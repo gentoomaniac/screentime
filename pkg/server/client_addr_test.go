@@ -11,11 +11,11 @@ import (
 )
 
 func TestParseTrustedProxies(t *testing.T) {
-	got, err := ParseTrustedProxies([]string{"172.16.0.0/12", " 10.1.2.3 ", "2001:db8::1", "::ffff:192.0.2.9", "192.0.2.77/24", ""})
+	got, err := ParseTrustedProxies([]string{"172.16.0.0/12", " 10.1.2.3 ", "2001:db8::1", "::ffff:192.0.2.9", "192.0.2.77/24", "::ffff:172.16.0.0/108", ""})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"172.16.0.0/12", "10.1.2.3/32", "2001:db8::1/128", "192.0.2.9/32", "192.0.2.0/24"}
+	want := []string{"172.16.0.0/12", "10.1.2.3/32", "2001:db8::1/128", "192.0.2.9/32", "192.0.2.0/24", "172.16.0.0/12"}
 	var gotStrings []string
 	for _, prefix := range got {
 		gotStrings = append(gotStrings, prefix.String())
@@ -27,7 +27,7 @@ func TestParseTrustedProxies(t *testing.T) {
 	if got, err := ParseTrustedProxies(nil); err != nil || len(got) != 0 {
 		t.Errorf("no entries = %v, %v, want none", got, err)
 	}
-	for _, bad := range []string{"proxy.local", "10.0.0.0/33", "10.0.0.1/x"} {
+	for _, bad := range []string{"proxy.local", "10.0.0.0/33", "10.0.0.1/x", "::ffff:10.0.0.0/64"} {
 		if _, err := ParseTrustedProxies([]string{"10.0.0.1", bad}); err == nil || !strings.Contains(err.Error(), bad) {
 			t.Errorf("%q: error = %v, want one naming the entry", bad, err)
 		}

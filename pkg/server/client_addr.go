@@ -26,6 +26,13 @@ func ParseTrustedProxies(entries []string) ([]netip.Prefix, error) {
 			addr = addr.Unmap()
 			prefix = netip.PrefixFrom(addr, addr.BitLen())
 		}
+		if prefix.Addr().Is4In6() {
+			// Addresses are unmapped before they are compared, so a mapped range must be too.
+			if prefix.Bits() < 96 {
+				return nil, fmt.Errorf("trusted proxy %q is a range of IPv4-mapped addresses wider than IPv4", entry)
+			}
+			prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+		}
 		prefixes = append(prefixes, prefix.Masked())
 	}
 	return prefixes, nil
@@ -47,7 +54,8 @@ func isTrusted(addr netip.Addr, trusted []netip.Prefix) bool {
 // the right-hand entries are believed, up to the first one that is not a trusted proxy; the
 // client can write anything to the left of it. An entry that is no address ends the walk, and
 // so does a header that is all trusted proxies: the answer is then the leftmost trusted
-// address read, or the peer, never a free choice of the sender.
+// address read, or the peer. For a sender outside the trusted ranges the answer is never its own
+// choice; one inside them can name any client, so only proxies belong in them.
 func clientAddr(r *http.Request, trusted []netip.Prefix) netip.Addr {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
