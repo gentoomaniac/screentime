@@ -63,14 +63,14 @@ func NewCounter(source SessionSource, clock Clock, state State, tick time.Durati
 	}
 }
 
-// State returns a copy of the counted state. Answers are never changed once stored, only
-// replaced, so copies share them.
+// State returns a copy of the counted state. Answers and requests are never changed once
+// stored, only replaced, so copies share them.
 func (c *Counter) State() State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	copied := State{Version: c.state.Version, Users: make(map[uint32]*UserState, len(c.state.Users))}
 	for uid, user := range c.state.Users {
-		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), OvertimeSeconds: maps.Clone(user.OvertimeSeconds), Answer: user.Answer}
+		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), OvertimeSeconds: maps.Clone(user.OvertimeSeconds), Answer: user.Answer, Request: user.Request}
 	}
 	return copied
 }
@@ -82,6 +82,20 @@ func (c *Counter) SetAnswer(uid uint32, timeZone string, answer Answer) {
 	user := c.user(uid)
 	user.Answer = &answer
 	user.Rules = UserRules{ResetMinute: answer.Rules.ResetMinute, TimeZone: timeZone}
+}
+
+// SetRequest makes request the user's latest, replacing the one before.
+func (c *Counter) SetRequest(uid uint32, request Request) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.user(uid).Request = &request
+}
+
+// Report is State.Report for the counted state.
+func (c *Counter) Report(uid uint32, now time.Time) (StatusReport, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state.Report(uid, now)
 }
 
 // ClearAnswer makes uid unmanaged: no limits until an answer includes it again.

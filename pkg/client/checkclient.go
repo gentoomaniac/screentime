@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -80,28 +81,11 @@ func (c LoginCheck) ask(ctx context.Context, username string) (Verdict, error) {
 	if !validUsername(username) {
 		return Verdict{}, fmt.Errorf("user name %q can't be asked", username)
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
-	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", c.Socket)
+	line, err := askSocket(ctx, c.Socket, c.Timeout, "check "+username)
 	if err != nil {
 		return Verdict{}, err
 	}
-	defer conn.Close()
-	deadline, _ := ctx.Deadline()
-	if err := conn.SetDeadline(deadline); err != nil {
-		return Verdict{}, err
-	}
-	if _, err := io.WriteString(conn, "check "+username+"\n"); err != nil {
-		return Verdict{}, err
-	}
-	answer, err := io.ReadAll(io.LimitReader(conn, maxRequestBytes))
-	if err != nil {
-		return Verdict{}, err
-	}
-	line, complete := strings.CutSuffix(string(answer), "\n")
 	switch {
-	case !complete:
-		return Verdict{}, fmt.Errorf("incomplete answer %q", answer)
 	case line == "allow":
 		return Verdict{Allowed: true}, nil
 	case strings.HasPrefix(line, "deny "):
@@ -109,4 +93,100 @@ func (c LoginCheck) ask(ctx context.Context, username string) (Verdict, error) {
 	default:
 		return Verdict{}, fmt.Errorf("answer %q", line)
 	}
+}
+
+// askSocket sends one request line and returns the answer line, within timeout in all.
+func askSocket(ctx context.Context, socket string, timeout time.Duration, request string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	deadline, _ := ctx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
+		return "", err
+	}
+	if _, err := io.WriteString(conn, request+"\n"); err != nil {
+		return "", err
+	}
+	answer, err := io.ReadAll(io.LimitReader(conn, maxAnswerBytes))
+	if err != nil {
+		return "", err
+	}
+	line, complete := strings.CutSuffix(string(answer), "\n")
+	if !complete {
+		return "", fmt.Errorf("incomplete answer %.100q", answer)
+	}
+	return line, nil
+}
+
+// AskStatus asks the running client for a user's status. An empty username means the caller.
+// Only root may name another user.
+func AskStatus(ctx context.Context, socket, username string) (StatusReport, error) {
+	request := "status"
+	if username != "" {
+		if !validUsername(username) {
+			return StatusReport{}, fmt.Errorf("user name %q can't be asked", username)
+		}
+		request += " " + username
+	}
+	line, err := askSocket(ctx, socket, defaultAskTimeout, request)
+	if err != nil {
+		return StatusReport{}, err
+	}
+	if what, failed := strings.CutPrefix(line, "error "); failed {
+		return StatusReport{}, errors.New(what)
+	}
+	var report StatusReport
+	if err := json.Unmarshal([]byte(line), &report); err != nil {
+		return StatusReport{}, fmt.Errorf("status answer: %w", err)
+	}
+	return report, nil
+}
+
+// AskRequest asks the running client to queue the caller's request for more time. span is one of
+// 15, 30, 60, 120, 180 or day.
+func AskRequest(ctx context.Context, socket, span, note string) error {
+	line, err := askSocket(ctx, socket, defaultAskTimeout, strings.TrimSpace("request "+span+" "+note))
+	if err != nil {
+		return err
+	}
+	if what, failed := strings.CutPrefix(line, "error "); failed {
+		return errors.New(what)
+	}
+	if line != "ok" {
+		return fmt.Errorf("answer %q", line)
+	}
+	return nil
+}
+
+// ReportFor is what `status --json` prints: the running client's answer, or, if it can't be
+// asked, the status worked out from the state file, which only root can read. An empty username
+// means the caller, whose uid is self.
+func ReportFor(ctx context.Context, socket, stateFile, username string, self uint32, lookup UIDLookup, now time.Time) (StatusReport, error) {
+	report, askErr := AskStatus(ctx, socket, username)
+	if askErr == nil {
+		return report, nil
+	}
+	log.Warn().Err(askErr).Str("socket", socket).Msg("status socket unusable, using the state file")
+
+	uid := self
+	if username != "" {
+		var found bool
+		var err error
+		uid, found, err = lookup(username)
+		if err != nil {
+			return StatusReport{}, err
+		}
+		if !found {
+			return StatusReport{}, fmt.Errorf("unknown user %q", username)
+		}
+	}
+	state, err := ReadState(stateFile)
+	if err != nil {
+		return StatusReport{}, fmt.Errorf("%w; and the client can't be asked: %w", err, askErr)
+	}
+	return state.Report(uid, now)
 }

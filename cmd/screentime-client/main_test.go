@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alecthomas/kong"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
@@ -181,5 +182,25 @@ func TestCheckUnderPAMLogsErrorsToSyslogNotToStderr(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(syslogged, "\n"), "state file unusable, allowing the login") {
 		t.Errorf("syslog %q lacks the error about the state file", syslogged)
+	}
+}
+
+// TestCommandLineIsValid parses the real command line: a flag declared twice (the logging flags
+// are shared by all commands) only shows when kong builds the parser.
+func TestCommandLineIsValid(t *testing.T) {
+	for _, args := range [][]string{
+		{"status", "--json"},
+		{"status", "--json", "kid"},
+		{"request", "60", "--note", "homework"},
+		{"--no-log-json", "run", "--dry-run"},
+	} {
+
+		parser, err := kong.New(&commands, kong.Vars{"version": "test", "commit": "test", "binName": "test", "builtBy": "test", "date": "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parser.Parse(args); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
 	}
 }

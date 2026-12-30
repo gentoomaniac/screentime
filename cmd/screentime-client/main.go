@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -40,7 +41,8 @@ var commands struct {
 	Version cli.VersionFlag `short:"V" help:"Display version."`
 
 	Run      runCmd      `cmd:"" help:"Watch sessions and count the time until stopped."`
-	Status   statusCmd   `cmd:"" help:"Print the counted time and the status per user from the state file."`
+	Status   statusCmd   `cmd:"" help:"Print the counted time and the status per user from the state file; with --json ask the running client about one user."`
+	Request  requestCmd  `cmd:"" help:"Ask for more time; the parent answers on the web page."`
 	Check    checkCmd    `cmd:"" help:"Ask whether a user may log in; exit 0 allows, 1 denies. For pam_exec, see docs/pam.md."`
 	Sessions sessionsCmd `cmd:"" hidden:"" help:"List the logind sessions, to check the adapter."`
 	Notify   notifyCmd   `cmd:"" hidden:"" help:"Show a desktop notification; run by the service as the user."`
@@ -124,9 +126,15 @@ func (cmd *runCmd) poller(counter *client.Counter) *client.Poller {
 
 type statusCmd struct {
 	stateFileFlag
+	JSON   bool   `help:"Print one JSON line about the user (default: the caller; only root may name another), as the applet reads it."`
+	User   string `arg:"" optional:"" help:"With --json: the user to report on."`
+	Socket string `default:"/run/screentime/check.sock" help:"Where the running client answers."`
 }
 
 func (cmd *statusCmd) Run() error {
+	if cmd.JSON {
+		return cmd.printJSON(os.Stdout)
+	}
 	state, err := client.ReadState(cmd.StateFile) // read-only: only run moves a corrupt file aside
 	if err != nil {
 		return err
@@ -158,6 +166,26 @@ func (cmd *statusCmd) Run() error {
 		}
 	}
 	return nil
+}
+
+// printJSON asks the running client, and without an answer reads the state file as plain
+// `status` does, which only root can.
+func (cmd *statusCmd) printJSON(out io.Writer) error {
+	report, err := client.ReportFor(context.Background(), cmd.Socket, cmd.StateFile, cmd.User, uint32(os.Getuid()), lookupUID, time.Now())
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(report)
+}
+
+type requestCmd struct {
+	Span   string `arg:"" enum:"15,30,60,120,180,day" help:"How much time: 15, 30, 60, 120 or 180 minutes, or day for the rest of the day."`
+	Note   string `help:"Why, in at most 200 characters."`
+	Socket string `default:"/run/screentime/check.sock" help:"Where the running client answers."`
+}
+
+func (cmd *requestCmd) Run() error {
+	return client.AskRequest(context.Background(), cmd.Socket, cmd.Span, cmd.Note)
 }
 
 type checkCmd struct {

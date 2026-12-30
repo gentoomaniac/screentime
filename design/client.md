@@ -153,6 +153,9 @@ Decided with the user on 2026-12-29 (T8).
 ## Login check
 
 Decided with the user on 2026-12-29 (T9); how to set it up is in [docs/pam.md](../docs/pam.md).
+Since T15 the same socket also answers `status` and `request` for the applet, with the same
+caller rule and limits ([applet.md](applet.md)); the request is kept per user in the state file
+(`request`), replaced by a new one.
 
 - **Socket:** `run` listens on `/run/screentime/check.sock` (`--socket`), directory 0755 and
   socket 0666, owned by the client's user (root). The caller's uid comes from the kernel
@@ -160,7 +163,7 @@ Decided with the user on 2026-12-29 (T9); how to set it up is in [docs/pam.md](.
   else is answered `error not allowed` and logged as a warning. That is what lets KDE's lock
   screen, which runs as the child, check itself. A stale socket file is replaced; anything else at
   the path is refused, which is logged as an error and does not stop counting or enforcing. One
-  request per connection, the line `check <username>`, at most 256 bytes, read within 2 s. The
+  request per connection, the line `check <username>`, at most 813 bytes, read within 2 s. The
   answer is `allow`, `deny <reason>` (the `rules.Reason`) or `error <what>` for a malformed,
   oversized, cut-off or timed-out request, an unknown caller or a name that is not the caller's.
 - **Open to everybody, so it must survive them:** at most 32 requests are served at once; further

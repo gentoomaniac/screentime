@@ -29,3 +29,55 @@ as the child and asks the root client over the check socket, which answers only 
   the poll, and the child gets a notification.
 - The grant spans on the web page grow to the same list: 15 min, 30 min, 1 h, 2 h, 3 h, rest of
   the day.
+
+## Socket commands (T15)
+
+The check socket ([client.md](client.md), Login check) takes three one-line requests. The caller is
+told apart by `SO_PEERCRED`, with the same rule for all: root may ask about anybody, everybody else
+only about their own account (`error not allowed`).
+
+- `check <user>`: the login check, unchanged.
+- `status` or `status <user>`: one JSON line about the caller; root may name a user. The CLI is
+  `screentime-client status --json [user]`; as root, without an answer from the socket, it falls
+  back to the state file.
+- `request <span> <note>`: queues a request for the caller. `<span>` is `15`, `30`, `60`, `120`,
+  `180` or `day`; the note is optional, at most 200 characters after trimming, printable
+  characters only (no tabs, control characters or invalid UTF-8). The answer is `ok` or
+  `error <what>`: `error not managed` for a user the server doesn't limit, `error too soon` for a
+  second request within a minute of the last one (kept in memory, per user). A new request replaces the open one.
+  The CLI is `screentime-client request <span> [--note ...]`.
+
+A request is at most 813 bytes (a 200-character note of 4-byte characters) and an answer at most
+16 KiB; the other per-connection limits stay.
+
+### The status JSON
+
+```json
+{"managed":true,"allowed":true,"minutes_left":100,"budget_day":"2026-12-29","used_minutes":10,
+ "next_change":"2026-12-29T13:40:00Z",
+ "grant":{"until":"2026-12-29T12:30:00Z","counts":true},
+ "rules":{"reset_minute":0,"days":[
+   {"budget_minutes":90,"allowed":[],"denied":[]}, "... 7 days, 0 is Sunday ..."]},
+ "request":{"span_minutes":60,"note":"homework","made":"2026-12-29T11:59:00Z","state":"approved"},
+ "answer":{"state":"approved","span_minutes":30}}
+```
+
+- `managed`, `allowed`, `minutes_left` and `used_minutes` are always there. An unmanaged user (the
+  server has no rules for it) is `{"managed":false,"allowed":true,"minutes_left":0,"used_minutes":0}`
+  and nothing else.
+- `reason` (only when not allowed): `budget_used_up`, `denied_window` or `outside_allowed_window`.
+- `budget_day` is the child's current budget day; `used_minutes` what was counted on it here.
+- `next_change` (RFC 3339 in the server's time zone) is when to look again: a window opens or
+  closes, the budget runs out if use goes on, or a new budget day starts. It can come early, never
+  late.
+- `grant` is there only while a grant is active.
+- `rules.days` has 7 entries, indexed like Go's `time.Weekday` (0 is Sunday): the budget in
+  minutes of the budget day that starts on that weekday, and the allowed and denied windows of the
+  calendar weekday as `{"start":540,"end":660}` in minutes since midnight (start inclusive, end
+  exclusive). No allowed windows means open all day. `reset_minute` is when a budget day starts.
+- `request` is the user's latest request: `span_minutes` 0 is the rest of the day, `state` is
+  `pending`, `approved` or `denied`. `answer` appears once it is not pending; its `span_minutes` is
+  what the parent granted (0: the rest of the day), which can differ from what was asked.
+  Both stay until the next request replaces them.
+
+New fields may be added; the existing ones keep their meaning.

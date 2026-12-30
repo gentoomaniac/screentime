@@ -51,6 +51,8 @@ type UserState struct {
 	// Answer is the server's last answer for this user. Nil means unmanaged: no limits, because
 	// the server never named the user, or no longer does.
 	Answer *Answer `json:"answer,omitempty"`
+	// Request is the user's latest request for more time. It is replaced, never changed.
+	Request *Request `json:"request,omitempty"`
 }
 
 // State is everything the client keeps on disk, by uid.

@@ -3,6 +3,7 @@ package client
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,15 +22,23 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// The login check is a one-line protocol on a Unix socket, see design/client.md: the request is
-// "check <username>\n", the answer "allow\n", "deny <reason>\n" or "error <what>\n". The last
-// one means the client could not decide; the asker then decides from the state file itself.
+// The socket speaks a one-line protocol, see design/client.md and design/applet.md. The login
+// check is "check <username>\n", answered "allow\n", "deny <reason>\n" or "error <what>\n"; the
+// last one means the client could not decide, and the asker then decides from the state file
+// itself. The applet's "status [<username>]\n" is answered with one JSON line, and
+// "request <span> <note>\n" with "ok\n" or "error <what>\n".
 const (
 	defaultCheckTimeout = 2 * time.Second
 	// defaultHandlerDeadline gives a request more than its read timeout, for the decision.
 	defaultHandlerDeadline = 4 * time.Second
-	// maxRequestBytes bounds a request, newline included; user names are far shorter.
-	maxRequestBytes = 256
+	// maxRequestBytes bounds a request, newline included: the longest is a request with a note
+	// of maxNoteRunes characters of 4 bytes each. User names are far shorter.
+	maxRequestBytes = len("request 180 \n") + 4*maxNoteRunes
+	// maxAnswerBytes bounds what a client reads back, the status JSON being the longest answer.
+	maxAnswerBytes = 16 << 10
+
+	// minRequestInterval is the least time between two requests of one user.
+	minRequestInterval = time.Minute
 
 	// maxConnections bounds the requests served at once, so a flood can't pile up goroutines.
 	maxConnections = 32
@@ -75,6 +84,14 @@ type Verdict struct {
 // statusSource is what the check asks: the counter, or a stored State.
 type statusSource interface {
 	Status(uid uint32, now time.Time) (UserStatus, error)
+}
+
+// userSource is what the socket serves: the counter. Only it takes requests, as a stored State
+// is read-only.
+type userSource interface {
+	statusSource
+	Report(uid uint32, now time.Time) (StatusReport, error)
+	SetRequest(uid uint32, request Request)
 }
 
 // decideLogin denies only a managed user who is not allowed now. What can't be worked out (an
@@ -128,9 +145,13 @@ func socketPeerUID(conn net.Conn) (uint32, error) {
 
 // CheckServer answers login checks on a socket from the running counter.
 type CheckServer struct {
-	status statusSource
+	source userSource
 	lookup UIDLookup
 	now    func() time.Time
+	newID  func() string
+	// lastRequest is when each uid last queued a request, to keep a child from flooding the parent.
+	mu          sync.Mutex
+	lastRequest map[uint32]time.Time
 	// peerUID tells who is on the other end of a connection; tests replace it.
 	peerUID func(conn net.Conn) (uint32, error)
 	// timeout bounds reading the request, and then writing the answer.
@@ -139,8 +160,8 @@ type CheckServer struct {
 	handlerDeadline time.Duration
 }
 
-func NewCheckServer(status statusSource, lookup UIDLookup, now func() time.Time) *CheckServer {
-	return &CheckServer{status: status, lookup: lookup, now: now, peerUID: socketPeerUID, timeout: defaultCheckTimeout, handlerDeadline: defaultHandlerDeadline}
+func NewCheckServer(source userSource, lookup UIDLookup, now func() time.Time) *CheckServer {
+	return &CheckServer{source: source, lookup: lookup, now: now, newID: newRequestID, lastRequest: map[uint32]time.Time{}, peerUID: socketPeerUID, timeout: defaultCheckTimeout, handlerDeadline: defaultHandlerDeadline}
 }
 
 // ListenCheckSocket makes the socket's directory 0755 and the socket 0666, owned by the client.
@@ -257,7 +278,7 @@ func (s *CheckServer) respond(conn net.Conn) string {
 }
 
 func (s *CheckServer) answer(conn net.Conn, peer uint32) string {
-	line, err := bufio.NewReader(io.LimitReader(conn, maxRequestBytes)).ReadString('\n')
+	line, err := bufio.NewReader(io.LimitReader(conn, int64(maxRequestBytes))).ReadString('\n')
 	if err != nil {
 		var netErr net.Error
 		switch {
@@ -269,20 +290,98 @@ func (s *CheckServer) answer(conn net.Conn, peer uint32) string {
 			return "error incomplete request"
 		}
 	}
-	username, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "check ")
-	if !ok || !validUsername(username) {
+	command, argument, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+	switch command {
+	case "check":
+		return s.check(peer, argument)
+	case "status":
+		return s.status(peer, argument)
+	case "request":
+		return s.request(peer, argument)
+	default:
 		return "error malformed request"
 	}
-	if peer != 0 {
-		uid, found, err := s.lookup(username)
-		if err != nil || !found || uid != peer {
-			log.Warn().Err(err).Uint32("peer_uid", peer).Str("user", username).Msg("login check: asked about another account")
-			return "error not allowed"
-		}
+}
+
+// ownAccount tells whether peer may ask about username: root about anybody, others only about
+// themselves.
+func (s *CheckServer) ownAccount(peer uint32, username string) bool {
+	if peer == 0 {
+		return true
 	}
-	verdict := decideLogin(s.status, s.lookup, username, s.now())
+	uid, found, err := s.lookup(username)
+	if err != nil || !found || uid != peer {
+		log.Warn().Err(err).Uint32("peer_uid", peer).Str("user", username).Msg("socket: asked about another account")
+		return false
+	}
+	return true
+}
+
+func (s *CheckServer) check(peer uint32, username string) string {
+	if !validUsername(username) {
+		return "error malformed request"
+	}
+	if !s.ownAccount(peer, username) {
+		return "error not allowed"
+	}
+	verdict := decideLogin(s.source, s.lookup, username, s.now())
 	if verdict.Allowed {
 		return "allow"
 	}
 	return "deny " + verdict.Reason
+}
+
+// status answers with the JSON line about the caller, or about username if given.
+func (s *CheckServer) status(peer uint32, username string) string {
+	uid := peer
+	if username != "" {
+		if !validUsername(username) {
+			return "error malformed request"
+		}
+		if !s.ownAccount(peer, username) {
+			return "error not allowed"
+		}
+		var found bool
+		var err error
+		if uid, found, err = s.lookup(username); err != nil || !found {
+			return "error unknown user"
+		}
+	}
+	report, err := s.source.Report(uid, s.now())
+	if err != nil {
+		log.Error().Err(err).Uint32("uid", uid).Msg("socket: status unknown")
+		return "error status unknown"
+	}
+	line, err := json.Marshal(report)
+	if err != nil {
+		log.Error().Err(err).Msg("socket: encode status")
+		return "error status unknown"
+	}
+	return string(line)
+}
+
+// request queues the caller's request for more time, replacing the one before.
+func (s *CheckServer) request(peer uint32, arguments string) string {
+	spanMinutes, note, err := parseRequestArguments(arguments)
+	if err != nil {
+		return "error " + err.Error()
+	}
+	status, err := s.source.Status(peer, s.now())
+	if err != nil {
+		log.Error().Err(err).Uint32("uid", peer).Msg("socket: status unknown, request refused")
+		return "error status unknown"
+	}
+	if !status.Managed {
+		return "error not managed"
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	if now.Sub(s.lastRequest[peer]) < minRequestInterval {
+		return "error too soon"
+	}
+	s.lastRequest[peer] = now
+	s.source.SetRequest(peer, Request{ID: s.newID(), SpanMinutes: spanMinutes, Note: note, Made: now, State: RequestPending})
+	log.Info().Uint32("uid", peer).Int("span_minutes", spanMinutes).Msg("socket: time request queued")
+	return "ok"
 }

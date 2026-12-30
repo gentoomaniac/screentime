@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -42,23 +43,54 @@ func startCheckServer(t *testing.T, state State, timeout time.Duration) string {
 	return startCheckServerFor(t, state, timeout, func(net.Conn) (uint32, error) { return 0, nil })
 }
 
+// stateSource serves a State and keeps the requests it is told to store, by uid.
+type stateSource struct {
+	State
+	requests map[uint32]Request
+	// now is the clock of a server started with startRequestServer; tests move it.
+	now time.Time
+}
+
+func (s *stateSource) SetRequest(uid uint32, request Request) {
+	if s.requests == nil {
+		s.requests = map[uint32]Request{}
+	}
+	s.requests[uid] = request
+}
+
 // startCheckServerFor serves state on a socket in a fresh directory at noon to callers whose uid
 // peerUID names, and returns the socket's path.
 func startCheckServerFor(t *testing.T, state State, timeout time.Duration, peerUID func(net.Conn) (uint32, error)) string {
+	t.Helper()
+	path, _ := startRequestServer(t, state, timeout, peerUID)
+	return path
+}
+
+// startRequestServer is startCheckServerFor that also returns the source, to see the requests it
+// was given. Request ids are "request-1", "request-2" and so on.
+func startRequestServer(t *testing.T, state State, timeout time.Duration, peerUID func(net.Conn) (uint32, error)) (string, *stateSource) {
 	t.Helper()
 	path := filepath.Join(shortTempDir(t), "run", "check.sock")
 	listener, err := ListenCheckSocket(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	serveOn(t, listener, state, timeout, peerUID)
-	return path
+	source := &stateSource{State: state, now: noon}
+	ids := 0
+	serveOn(t, listener, source, timeout, peerUID, func(s *CheckServer) {
+		s.now = func() time.Time { return source.now }
+		s.newID = func() string {
+			ids++
+			return fmt.Sprintf("request-%d", ids)
+		}
+	})
+	return path, source
 }
 
-// serveOn serves state on listener until the test ends.
-func serveOn(t *testing.T, listener net.Listener, state State, timeout time.Duration, peerUID func(net.Conn) (uint32, error), options ...func(*CheckServer)) {
+// serveOn serves source on listener until the test ends.
+func serveOn(t *testing.T, listener net.Listener, source userSource, timeout time.Duration, peerUID func(net.Conn) (uint32, error), options ...func(*CheckServer)) {
 	t.Helper()
-	server := NewCheckServer(state, lookupTestUser, func() time.Time { return noon })
+	server := NewCheckServer(source, lookupTestUser, func() time.Time { return noon })
 	server.timeout = timeout
 	server.peerUID = peerUID
 	for _, option := range options {
@@ -140,7 +172,7 @@ func TestCheckServerAnswers(t *testing.T) {
 		"other command":           {"open kid\n", "error malformed request"},
 		"no command":              {"\n", "error malformed request"},
 		"cut off":                 {"check kid", "error incomplete request"},
-		"oversized":               {"check " + strings.Repeat("a", 400) + "\n", "error request too long"},
+		"oversized":               {"check " + strings.Repeat("a", maxRequestBytes) + "\n", "error request too long"},
 		"largest valid name":      {"check " + strings.Repeat("a", maxRequestBytes-len("check \n")) + "\n", "allow"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -153,7 +185,7 @@ func TestCheckServerAnswers(t *testing.T) {
 
 func TestCheckServerAnswersACallerOnlyAboutTheirOwnAccount(t *testing.T) {
 	state := statusState(map[string]int64{day: usedUpSeconds})
-	const refused = "login check: asked about another account"
+	const refused = "socket: asked about another account"
 	for name, tc := range map[string]struct {
 		peer            uint32
 		request, answer string
@@ -177,7 +209,7 @@ func TestCheckServerAnswersACallerOnlyAboutTheirOwnAccount(t *testing.T) {
 }
 
 func TestCheckServerReadsTheCallersUIDFromTheKernel(t *testing.T) {
-	captureLogs(t, "login check: asked about another account")
+	captureLogs(t, "socket: asked about another account")
 	if os.Getuid() == 0 {
 		t.Skip("root may ask about anybody")
 	}
@@ -195,7 +227,7 @@ func TestCheckServerReadsTheCallersUIDFromTheKernel(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		NewCheckServer(state, lookup, func() time.Time { return noon }).Serve(ctx, listener)
+		NewCheckServer(&stateSource{State: state}, lookup, func() time.Time { return noon }).Serve(ctx, listener)
 		close(done)
 	}()
 	defer func() {
@@ -218,7 +250,7 @@ func TestCheckServerKeepsServingAfterAFailedAccept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	serveOn(t, &failingAcceptOnce{Listener: listener}, statusState(map[string]int64{day: usedUpSeconds}), time.Second, asRoot)
+	serveOn(t, &failingAcceptOnce{Listener: listener}, &stateSource{State: statusState(map[string]int64{day: usedUpSeconds})}, time.Second, asRoot)
 
 	if got := exchange(t, path, "check kid\n"); got != "deny budget_used_up" {
 		t.Errorf("answer %q, want a deny after the failed accept", got)
@@ -290,7 +322,7 @@ func TestCheckServerFreesTheSlotOfARequestThatHangs(t *testing.T) {
 		t.Fatal(err)
 	}
 	stuck := make(chan struct{})
-	serveOn(t, listener, statusState(map[string]int64{day: usedUpSeconds}), time.Second, asRoot, func(s *CheckServer) {
+	serveOn(t, listener, &stateSource{State: statusState(map[string]int64{day: usedUpSeconds})}, time.Second, asRoot, func(s *CheckServer) {
 		s.handlerDeadline = 20 * time.Millisecond
 		s.lookup = func(name string) (uint32, bool, error) {
 			if name == "hang" {
@@ -421,7 +453,7 @@ func TestCheckServerRemovesTheSocketWhenStopped(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	NewCheckServer(newState(), lookupTestUser, func() time.Time { return noon }).Serve(ctx, listener)
+	NewCheckServer(&stateSource{State: newState()}, lookupTestUser, func() time.Time { return noon }).Serve(ctx, listener)
 
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
 		t.Errorf("socket after stop: %v, want it removed", err)
