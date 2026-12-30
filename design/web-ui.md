@@ -108,4 +108,29 @@ Charts keep their non-colour patterns.
      test workflow runs it after the Go tests.
    - Computers: a ⋮ menu per computer (Link login…, Remove computer…) and per login (Unlink…).
 4. **Polish:** accessibility pass (keyboard, TalkBack, 200 % zoom), payload check, concurrent
-   answers by two parents.
+   answers by two parents. **Done (T24):**
+   - Every answer of the web page (pages, redirects, errors, static files) carries a
+     Content-Security-Policy that allows only the site's own files (`default-src 'self'` and so on,
+     no inline script or style, `frame-ancestors 'none'`, `form-action 'self'`), `X-Frame-Options:
+     DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`. Not `no-referrer`:
+     browsers then send `Origin: null` on form posts, which the foreign-origin check refuses. No page
+     or dialog logs a CSP violation. Keep it so: no `style=` attributes and no inline scripts.
+   - The rules form carries a `version`, a hash of the rules as stored when the page was made (no
+     migration). A save with another or no version is refused with "Someone else changed Anna's
+     rules meanwhile; your changes are shown, check and save again", the draft kept and the current
+     version in it, so the next save goes through. Check and save share one transaction. The
+     settings forms have no such check: retention is one value (last save wins) and a push
+     device's form touches only its own row.
+   - Page errors (login, overview, computers) use `error-container`; push status uses `error-text`.
+     A refused rules form marks each wrong field `aria-invalid` with `aria-describedby` to a message
+     beside it (the day's windows through their fieldset); the picker marks its two fields invalid.
+   - Pages name their icon (`<link rel="icon">` to the 192 px PNG), so there is no `/favicon.ico` 404.
+   - Keyboard, 200 % zoom and axe-core 4.10 were run in Chrome on every page and dialog, light and
+     dark: no axe violations, focus visible on every stop, dialogs trap and return the focus,
+     Escape closes menus, dialogs and the picker. 200 % zoom of a 360 px phone (180 CSS px) cut
+     text off the cards, fieldsets, tabs and navigation: those items may shrink now, the day
+     summaries wrap and the statistics tables scroll in their own box. The history choice in
+     Settings is a labelled group.
+   - Payload (gzip per file, what a proxy sends): CSS 21.5 KB (Beer 16.5, ours 5.0), own JavaScript
+     10.1 KB (+1.0 KB push.js on Settings), icon sprite 1.7 KB, favicon 9.5 KB. The server itself
+     does not compress; the reverse proxy has to. Within the targets, nothing trimmed.
