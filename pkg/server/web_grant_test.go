@@ -25,6 +25,8 @@ func TestGrantStoresItsEndAndKind(t *testing.T) {
 		"15 min, counting":        {url.Values{"span": {"15"}, "counts": {"1"}}, 0, noon, rules.Grant{Until: noon.Add(15 * time.Minute), Counts: true}},
 		"30 min, not counting":    {url.Values{"span": {"30"}}, 0, noon, rules.Grant{Until: noon.Add(30 * time.Minute)}},
 		"1 hour":                  {url.Values{"span": {"60"}, "counts": {"1"}}, 0, noon, rules.Grant{Until: noon.Add(time.Hour), Counts: true}},
+		"2 hours":                 {url.Values{"span": {"120"}}, 0, noon, rules.Grant{Until: noon.Add(2 * time.Hour)}},
+		"3 hours":                 {url.Values{"span": {"180"}, "counts": {"1"}}, 0, noon, rules.Grant{Until: noon.Add(3 * time.Hour), Counts: true}},
 		"rest of the day":         {url.Values{"span": {"day"}}, 0, noon, rules.Grant{Until: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)}},
 		"rest of the day, resets": {url.Values{"span": {"day"}}, 4, noon, rules.Grant{Until: time.Date(2026, 12, 30, 4, 0, 0, 0, time.UTC)}},
 		// 02:00 still belongs to Monday's budget day, which ends at 04:00 today.
@@ -88,6 +90,7 @@ func TestPagesOfferGrantsAndShowTheActiveOne(t *testing.T) {
 	e.logIn()
 	offered := []string{
 		`action="/children/1/grant"`, `name="span" value="15"`, `name="span" value="30"`, `name="span" value="60"`,
+		`name="span" value="120"`, `name="span" value="180"`,
 		`name="span" value="day"`, `name="counts" value="1" checked`,
 	}
 	for _, path := range []string{"/", e.childPath()} {

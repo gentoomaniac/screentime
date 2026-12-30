@@ -293,7 +293,7 @@ func (w *Web) grantControlsFor(csrf string, childID int64, input rules.Input, st
 
 // grantSpans are the lengths the page offers, by the value its buttons post. The other one,
 // "day", lasts until the end of the budget day.
-var grantSpans = map[string]time.Duration{"15": 15 * time.Minute, "30": 30 * time.Minute, "60": time.Hour}
+var grantSpans = map[string]time.Duration{"15": 15 * time.Minute, "30": 30 * time.Minute, "60": time.Hour, "120": 2 * time.Hour, "180": 3 * time.Hour}
 
 func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
@@ -312,7 +312,7 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 			}
 			grant.Until = time.Date(budgetDay.Year(), budgetDay.Month(), budgetDay.Day()+1, 0, child.Rules.ResetMinute, 0, 0, w.location)
 		} else {
-			return []string{"Unlock: choose 15 min, 30 min, 1 hour or the rest of the day"}, nil
+			return []string{"Unlock: choose 15 min, 30 min, 1 hour, 2 hours, 3 hours or the rest of the day"}, nil
 		}
 		return nil, tx.SetGrant(child.ID, grant)
 	})

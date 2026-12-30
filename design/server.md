@@ -15,8 +15,8 @@ parents, and the Connect API for the clients.
   It only shows; nothing is locked harder because of it.
 - Add minutes for today.
 - Lock now / log out now.
-- Unlock for a time span (grants, `design/rules.md`): buttons "15 min", "30 min", "1 hour" and
-  "rest of the day" on the overview and the child's page, with a "counts toward the limit"
+- Unlock for a time span (grants, `design/rules.md`): buttons "15 min", "30 min", "1 hour", "2 hours",
+  "3 hours" and "rest of the day" on the overview and the child's page, with a "counts toward the limit"
   checkbox that is **checked by default**: forgetting it costs the child budget, not the parent's
   limits. The active grant shows with its end time and kind, and an "end now" button. A new grant
   replaces the old one; "rest of the day" ends at the child's next reset. The forms post to the

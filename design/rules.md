@@ -53,7 +53,7 @@ New logins are refused by the login check.
 ## Grants ("unlock for an hour")
 
 Decided with the user on 2026-12-29 (T11). Like "one more hour" on an iPad: the parent unlocks a
-child for a time span from now (15 min, 30 min, 1 h, or until the end of the budget day), from
+child for a time span from now (15 min, 30 min, 1 h, 2 h, 3 h, or until the end of the budget day), from
 the overview or the child's page. It ends on its own. One active grant per child; a new one
 replaces it.
 
