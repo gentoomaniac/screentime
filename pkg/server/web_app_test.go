@@ -86,6 +86,45 @@ func TestOnlyTheAppFilesAreServed(t *testing.T) {
 	}
 }
 
+func TestVersionedStaticFilesAreCachedForever(t *testing.T) {
+	e := newWebEnv(t)
+	entries, err := staticFS.ReadDir("static/vendor")
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("static/vendor = %v, %v; want one vendored version", entries, err)
+	}
+	css := e.get("/static/vendor/" + entries[0].Name() + "/beer.min.css")
+	if css.Code != http.StatusOK || css.Header().Get("Content-Type") != "text/css; charset=utf-8" {
+		t.Fatalf("beer.min.css = %d %q", css.Code, css.Header().Get("Content-Type"))
+	}
+	if got := css.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("Cache-Control of the vendored CSS = %q", got)
+	}
+	if got := e.get("/static/icons.svg").Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("Cache-Control of an unversioned file = %q, want no-cache", got)
+	}
+}
+
+// Nothing may load from outside at run time: the vendored CSS names no address, and its licence
+// is shipped with it.
+func TestVendoredCSSLoadsNothingFromOutside(t *testing.T) {
+	entries, err := staticFS.ReadDir("static/vendor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		css, err := staticFS.ReadFile("static/vendor/" + entry.Name() + "/beer.min.css")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(css, []byte("://")) {
+			t.Errorf("%s names an outside address", entry.Name())
+		}
+		if _, err := staticFS.ReadFile("static/vendor/" + entry.Name() + "/LICENSE.txt"); err != nil {
+			t.Errorf("%s has no licence: %v", entry.Name(), err)
+		}
+	}
+}
+
 func TestPagesLinkTheManifestAndTheHomeScreenIcon(t *testing.T) {
 	e := newWebEnv(t)
 	page := e.get("/login").Body.String()
