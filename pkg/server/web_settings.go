@@ -10,7 +10,6 @@ type settingsPage struct {
 	page
 	pushPage
 	Retentions []retentionChoice
-	Saved      bool
 }
 
 type retentionChoice struct {
@@ -26,7 +25,7 @@ var retentionLabels = map[store.Retention]string{
 }
 
 func (w *Web) showSettings(rw http.ResponseWriter, r *http.Request, csrf string) {
-	data := settingsPage{page: page{Title: "Settings", CSRF: csrf, LoggedIn: true}, Saved: r.URL.Query().Has("saved")}
+	data := settingsPage{page: w.loggedInPage(r, "Settings", csrf)}
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		retention, err := tx.Retention()
 		if err != nil {
@@ -57,5 +56,5 @@ func (w *Web) saveSettings(rw http.ResponseWriter, r *http.Request, csrf string)
 		w.fail(rw, r, err)
 		return
 	}
-	http.Redirect(rw, r, "/settings?saved", http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, "/settings", "Saved how long the history is kept")
 }

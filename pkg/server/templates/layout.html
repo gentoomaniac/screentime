@@ -110,6 +110,8 @@ code { word-break: break-all; }
 <form method="post" action="/logout">{{template "csrf" .}}<button>Log out</button></form>
 </nav>{{end}}
 <h1>{{.Title}}</h1>
+{{with .Flash}}<div class="snackbar active" id="snackbar" role="status">{{.}}</div>
+{{end}}
 {{template "content" .}}
 </body>
 </html>{{end}}

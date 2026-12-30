@@ -38,7 +38,8 @@ type childPage struct {
 	Request *requestView
 	Form    childForm
 	Errors  []string
-	Saved   bool
+	// Done is what a change did, set by the change itself for the snackbar after the redirect.
+	Done string
 }
 
 type overtimeDay struct {
@@ -166,7 +167,7 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 	return form, problems
 }
 
-func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childPage, error) {
+func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csrf string) (childPage, error) {
 	input, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, w.now())
 	if err != nil {
 		return childPage{}, err
@@ -188,7 +189,7 @@ func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childP
 		return childPage{}, err
 	}
 	return childPage{
-		page:       page{Title: child.Name, CSRF: csrf, LoggedIn: true},
+		page:       w.loggedInPage(r, child.Name, csrf),
 		ID:         child.ID,
 		Name:       child.Name,
 		BudgetDay:  status.BudgetDay,
@@ -217,7 +218,7 @@ func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 		if err != nil {
 			return err
 		}
-		if data, err = w.newChildPage(tx, child, csrf); err != nil {
+		if data, err = w.newChildPage(tx, r, child, csrf); err != nil {
 			return err
 		}
 		if !child.Statistics {
@@ -234,7 +235,6 @@ func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 		w.fail(rw, r, err)
 		return
 	}
-	data.Saved = r.URL.Query().Has("saved")
 	// Approve leads here: the grant form for the request, if it is still the one waiting.
 	if data.Request != nil {
 		data.Request.Approving = r.URL.Query().Get("approve") == data.Request.RequestID
@@ -244,7 +244,7 @@ func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 
 // changeChild runs change on the child in a transaction. If change returns problems it must not
 // have stored anything; the child page is shown again with them, and with the form as change left
-// it in data.
+// it in data. Otherwise change says in data.Done what it did, and the child page is loaded again.
 func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf string, change func(tx *store.Tx, child *store.Child, data *childPage) (problems []string, err error)) {
 	id, ok := pathID(rw, r)
 	if !ok {
@@ -257,7 +257,7 @@ func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf string, 
 		if err != nil {
 			return err
 		}
-		if data, err = w.newChildPage(tx, child, csrf); err != nil {
+		if data, err = w.newChildPage(tx, r, child, csrf); err != nil {
 			return err
 		}
 		problems, err = change(tx, &child, &data)
@@ -272,7 +272,7 @@ func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf string, 
 		w.render(rw, http.StatusBadRequest, "child", data)
 		return
 	}
-	http.Redirect(rw, r, fmt.Sprintf("/children/%d?saved", id), http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, fmt.Sprintf("/children/%d", id), data.Done)
 }
 
 func (w *Web) editChild(rw http.ResponseWriter, r *http.Request, csrf string) {
@@ -285,12 +285,13 @@ func (w *Web) editChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 		if err := tx.UpdateChild(*child); err != nil {
 			return []string{err.Error()}, nil // rules the form checks less strictly than the store
 		}
+		data.Done = fmt.Sprintf("Saved %s's rules", child.Name)
 		return nil, nil
 	})
 }
 
 func (w *Web) addMinutes(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		minutes, err := parseMinutes(r.PostFormValue("minutes"), minutesPerDay)
 		if err != nil || minutes == 0 {
 			return []string{"Add minutes: want a whole number of minutes from 1 to " + strconv.Itoa(minutesPerDay)}, nil
@@ -299,6 +300,7 @@ func (w *Web) addMinutes(rw http.ResponseWriter, r *http.Request, csrf string) {
 		if err != nil {
 			return nil, err
 		}
+		data.Done = fmt.Sprintf("Added %d minutes to %s's shared time for this budget day", minutes, child.Name)
 		return nil, tx.AddExtraMinutes(child.ID, status.BudgetDay, minutes)
 	})
 }
@@ -311,6 +313,22 @@ type grantControls struct {
 	// counts toward the limit.
 	Until  string
 	Counts bool
+}
+
+// untilText says when a grant ends: the time of day, with the weekday if it is not today.
+func (w *Web) untilText(until, now time.Time) string {
+	until, now = until.In(w.location), now.In(w.location)
+	if until.YearDay() == now.YearDay() && until.Year() == now.Year() {
+		return until.Format("15:04")
+	}
+	return until.Format("Mon 15:04")
+}
+
+func countingText(counts bool) string {
+	if counts {
+		return "counts toward the limit"
+	}
+	return "doesn't count toward the limit"
 }
 
 func (w *Web) grantControlsFor(csrf string, childID int64, input rules.Input, status rules.Status) grantControls {
@@ -327,7 +345,7 @@ func (w *Web) grantControlsFor(csrf string, childID int64, input rules.Input, st
 var grantSpans = map[string]time.Duration{"15": 15 * time.Minute, "30": 30 * time.Minute, "60": time.Hour, "120": 2 * time.Hour, "180": 3 * time.Hour}
 
 func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		now := w.now()
 		grant := rules.Grant{Counts: r.PostFormValue("counts") != ""}
 		span := r.PostFormValue("span")
@@ -350,6 +368,7 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 		}
 		// Approving a request: the grant answers it, so a request that is gone changes nothing.
 		id := r.PostFormValue("request")
+		data.Done = fmt.Sprintf("Unlocked %s until %s (%s)", child.Name, w.untilText(grant.Until, now), countingText(grant.Counts))
 		if id != "" {
 			approved, err := tx.AnswerRequest(child.ID, id, store.RequestApproved, grantedMinutes, now)
 			if err != nil {
@@ -358,13 +377,15 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 			if !approved {
 				return []string{"Approve: the request was answered or replaced already"}, nil
 			}
+			data.Done = fmt.Sprintf("Approved %s's request: unlocked until %s (%s)", child.Name, w.untilText(grant.Until, now), countingText(grant.Counts))
 		}
 		return nil, tx.SetGrant(child.ID, grant, now, id)
 	})
 }
 
 func (w *Web) endGrant(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+		data.Done = fmt.Sprintf("Ended %s's unlock", child.Name)
 		return nil, tx.EndGrant(child.ID, w.now())
 	})
 }
@@ -372,7 +393,7 @@ func (w *Web) endGrant(rw http.ResponseWriter, r *http.Request, csrf string) {
 // setStatistics turns the child's statistics on or off. Turning them off deletes the older history
 // at once; the page asks first.
 func (w *Web) setStatistics(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		choice := r.PostFormValue("statistics")
 		if choice != "on" && choice != "off" {
 			return []string{"Statistics: choose on or off"}, nil
@@ -381,8 +402,10 @@ func (w *Web) setStatistics(rw http.ResponseWriter, r *http.Request, csrf string
 			return nil, err
 		}
 		if choice == "on" {
+			data.Done = fmt.Sprintf("Turned statistics on for %s", child.Name)
 			return nil, nil
 		}
+		data.Done = fmt.Sprintf("Turned statistics off for %s and deleted their older history", child.Name)
 		return nil, dropHistoryBeyondEnforcement(tx, *child, w.location, w.now())
 	})
 }
@@ -392,12 +415,15 @@ func (w *Web) commandChild(rw http.ResponseWriter, r *http.Request, csrf string)
 		"lock":   screentimev1.Command_COMMAND_LOCK_NOW,
 		"logout": screentimev1.Command_COMMAND_LOG_OUT_NOW,
 	}
-	command, ok := commands[r.PostFormValue("command")]
+	name := r.PostFormValue("command")
+	command, ok := commands[name]
 	if !ok {
 		http.Error(rw, "unknown command", http.StatusBadRequest)
 		return
 	}
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+		// Never "locked": a command only reaches the computer when it next checks in.
+		data.Done = fmt.Sprintf("%s queued for %s; delivered when the computer next checks in", strings.ToUpper(name[:1])+name[1:], child.Name)
 		return nil, tx.AddCommand(child.ID, command)
 	})
 }
@@ -433,5 +459,5 @@ func (w *Web) addChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 		w.showOverview(rw, r, csrf, http.StatusBadRequest, problem)
 		return
 	}
-	http.Redirect(rw, r, fmt.Sprintf("/children/%d", id), http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, fmt.Sprintf("/children/%d", id), "Added "+name)
 }

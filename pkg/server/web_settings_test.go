@@ -25,8 +25,8 @@ func TestSettingsPageOffersTheRetentionsWithTheYearChosen(t *testing.T) {
 			t.Errorf("the settings page lacks %q:\n%s", want, page)
 		}
 	}
-	if strings.Contains(page, "Saved.") {
-		t.Error("the settings page says Saved before anything was saved")
+	if snackbarOf(page) != "" {
+		t.Error("the settings page shows a message before anything was saved")
 	}
 }
 
@@ -36,13 +36,13 @@ func TestSettingsSavesTheRetention(t *testing.T) {
 	want := e.dump()
 	want.Retention = store.Retention2Years
 
-	wantRedirect(t, e.post("/settings", url.Values{"retention": {"2y"}}), "/settings?saved")
+	wantRedirect(t, e.post("/settings", url.Values{"retention": {"2y"}}), "/settings")
 
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
 		t.Errorf("store after saving (-want +got):\n%s", diff)
 	}
-	page := e.get("/settings?saved").Body.String()
-	for _, want := range []string{"Saved.", `value="2y" checked`} {
+	page := e.get("/settings").Body.String()
+	for _, want := range []string{"Saved how long", `value="2y" checked`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the settings page lacks %q:\n%s", want, page)
 		}

@@ -40,7 +40,7 @@ func TestGrantStoresItsEndAndKind(t *testing.T) {
 			e.now = test.now
 			before := e.dump()
 
-			wantRedirect(t, e.post(e.childPath()+"/grant", test.form), e.childPath()+"?saved")
+			wantRedirect(t, e.post(e.childPath()+"/grant", test.form), e.childPath())
 
 			want := before
 			want.Grants = map[string]rules.Grant{"Anna": test.want}
@@ -61,7 +61,7 @@ func TestGrantReplacesTheOldOneAndCanBeEnded(t *testing.T) {
 	e.post(e.childPath()+"/grant", url.Values{"span": {"60"}})
 	e.now = e.now.Add(10 * time.Minute)
 	second := e.now
-	wantRedirect(t, e.post(e.childPath()+"/grant", url.Values{"span": {"15"}, "counts": {"1"}}), e.childPath()+"?saved")
+	wantRedirect(t, e.post(e.childPath()+"/grant", url.Values{"span": {"15"}, "counts": {"1"}}), e.childPath())
 	want := before
 	want.Grants = map[string]rules.Grant{"Anna": {Until: second.Add(15 * time.Minute), Counts: true}}
 	want.GrantHistory = map[string][]store.GrantRecord{"Anna": {
@@ -74,7 +74,7 @@ func TestGrantReplacesTheOldOneAndCanBeEnded(t *testing.T) {
 
 	e.now = e.now.Add(5 * time.Minute)
 	ended := e.now
-	wantRedirect(t, e.post(e.childPath()+"/grant/end", url.Values{}), e.childPath()+"?saved")
+	wantRedirect(t, e.post(e.childPath()+"/grant/end", url.Values{}), e.childPath())
 	want.Grants = map[string]rules.Grant{}
 	want.GrantHistory["Anna"][1].Ended = ended
 	if diff := cmp.Diff(want, e.dump()); diff != "" {

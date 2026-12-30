@@ -179,12 +179,12 @@ func TestEditingADevice(t *testing.T) {
 	_, sub := e.addDevice(service, "/phone", store.PushKindRequests)
 	path := "/push/" + strconv.FormatInt(sub.ID, 10)
 
-	wantRedirect(t, e.post(path, url.Values{"name": {"  Mum's phone "}}), "/settings?saved")
+	wantRedirect(t, e.post(path, url.Values{"name": {"  Mum's phone "}}), "/settings")
 	got := e.pushSubscriptions()
 	if got[0].Name != "Mum's phone" || got[0].Wants(store.PushKindRequests) {
 		t.Errorf("after unchecking = %+v, want the new name and no kinds", got[0])
 	}
-	wantRedirect(t, e.post(path, url.Values{"name": {"Mum's phone"}, "kinds": {"requests"}}), "/settings?saved")
+	wantRedirect(t, e.post(path, url.Values{"name": {"Mum's phone"}, "kinds": {"requests"}}), "/settings")
 	if got := e.pushSubscriptions(); !got[0].Wants(store.PushKindRequests) {
 		t.Errorf("after checking = %+v, want requests", got[0])
 	}
@@ -215,7 +215,7 @@ func TestRemovingADevice(t *testing.T) {
 	_, phone := e.addDevice(service, "/phone", store.PushKindRequests)
 	e.addDevice(service, "/tablet", store.PushKindRequests)
 
-	wantRedirect(t, e.post("/push/"+strconv.FormatInt(phone.ID, 10)+"/remove", url.Values{}), "/settings?saved")
+	wantRedirect(t, e.post("/push/"+strconv.FormatInt(phone.ID, 10)+"/remove", url.Values{}), "/settings")
 	if got := e.pushSubscriptions(); len(got) != 1 || got[0].Name != "/tablet" {
 		t.Errorf("devices left = %+v, want the tablet", got)
 	}
@@ -231,7 +231,7 @@ func TestTheTestButtonPushesToEveryDevice(t *testing.T) {
 	phone, _ := e.addDevice(service, "/phone", store.PushKindRequests)
 	e.addDevice(service, "/muted")
 
-	wantRedirect(t, e.post("/push/test", url.Values{}), "/settings?sent")
+	wantRedirect(t, e.post("/push/test", url.Values{}), "/settings")
 	got := service.received(e)
 	if len(got) != 2 {
 		t.Fatalf("%d pushes, want one per device", len(got))
@@ -241,7 +241,7 @@ func TestTheTestButtonPushesToEveryDevice(t *testing.T) {
 			t.Errorf("test push = %s", phone.decrypt(t, request.body))
 		}
 	}
-	if !strings.Contains(e.get("/settings?sent").Body.String(), "Test sent") {
+	if !strings.Contains(e.get("/settings").Body.String(), "Test sent") {
 		t.Error("the settings page does not say the test was sent")
 	}
 }

@@ -84,7 +84,7 @@ func TestTurningStatisticsOffKeepsOnlyWhatTheLimitsNeed(t *testing.T) {
 	want.Children[0].Statistics = false
 	want.GrantHistory["Anna"] = want.GrantHistory["Anna"][1:] // the old grant goes
 
-	wantRedirect(t, e.post(e.childPath()+"/statistics", url.Values{"statistics": {"off"}}), e.childPath()+"?saved")
+	wantRedirect(t, e.post(e.childPath()+"/statistics", url.Values{"statistics": {"off"}}), e.childPath())
 
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
 		t.Errorf("store after turning statistics off (-want +got):\n%s", diff)
@@ -103,7 +103,7 @@ func TestTurningStatisticsOnAgainRestoresNothing(t *testing.T) {
 	want := e.dump()
 	want.Children[0].Statistics = true
 
-	wantRedirect(t, e.post(e.childPath()+"/statistics", url.Values{"statistics": {"on"}}), e.childPath()+"?saved")
+	wantRedirect(t, e.post(e.childPath()+"/statistics", url.Values{"statistics": {"on"}}), e.childPath())
 
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
 		t.Errorf("store after turning statistics on (-want +got):\n%s", diff)

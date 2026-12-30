@@ -59,7 +59,8 @@ func describeBudget(ownBudget []int) string {
 
 // showComputers renders the computers page, with a message if a form on it was refused.
 func (w *Web) showComputers(rw http.ResponseWriter, r *http.Request, csrf string, status int, problem string) {
-	data := computersPage{page: page{Title: "Computers", CSRF: csrf, LoggedIn: true, Error: problem}}
+	data := computersPage{page: w.loggedInPage(r, "Computers", csrf)}
+	data.Error = problem
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		children, err := tx.Children()
 		if err != nil {
@@ -136,7 +137,7 @@ func (w *Web) addComputer(rw http.ResponseWriter, r *http.Request, csrf string) 
 		return
 	}
 	w.render(rw, http.StatusOK, "computer_added", computerAddedPage{
-		page:        page{Title: "Computer added", CSRF: csrf, LoggedIn: true},
+		page:        w.loggedInPage(r, "Computer added", csrf),
 		Name:        name,
 		Token:       token,
 		Fingerprint: w.fingerprint,
@@ -148,7 +149,7 @@ func (w *Web) linkLogin(rw http.ResponseWriter, r *http.Request, csrf string) {
 	if !ok {
 		return
 	}
-	var problem string
+	var problem, done string
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		computers, err := tx.Computers()
 		if err != nil {
@@ -185,6 +186,7 @@ func (w *Web) linkLogin(rw http.ResponseWriter, r *http.Request, csrf string) {
 			problem = "Pick one of the children."
 			return nil
 		}
+		done = fmt.Sprintf("Linked uid %d on %s to %s", uid, computers[index].Name, r.PostFormValue("child"))
 		return err
 	})
 	if err != nil {
@@ -195,7 +197,7 @@ func (w *Web) linkLogin(rw http.ResponseWriter, r *http.Request, csrf string) {
 		w.showComputers(rw, r, csrf, http.StatusBadRequest, problem)
 		return
 	}
-	http.Redirect(rw, r, "/computers", http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, "/computers", done)
 }
 
 func (w *Web) unlinkLogin(rw http.ResponseWriter, r *http.Request, _ string) {
@@ -208,7 +210,7 @@ func (w *Web) unlinkLogin(rw http.ResponseWriter, r *http.Request, _ string) {
 		w.fail(rw, r, err)
 		return
 	}
-	http.Redirect(rw, r, "/computers", http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, "/computers", "Unlinked the login; its used minutes are forgotten")
 }
 
 func (w *Web) removeComputer(rw http.ResponseWriter, r *http.Request, _ string) {
@@ -221,5 +223,5 @@ func (w *Web) removeComputer(rw http.ResponseWriter, r *http.Request, _ string) 
 		w.fail(rw, r, err)
 		return
 	}
-	http.Redirect(rw, r, "/computers", http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, "/computers", "Removed the computer and its logins")
 }

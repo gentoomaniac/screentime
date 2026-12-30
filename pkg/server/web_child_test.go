@@ -42,7 +42,7 @@ func TestEditChildStoresTheRules(t *testing.T) {
 	form.Set("budget-0", "180") // Sunday
 	form.Set("allowed-1", "09:00-11:00, 15:00-17:00")
 	form.Set("denied-6", "00:00-07:30")
-	wantRedirect(t, e.post(e.childPath(), form), e.childPath()+"?saved")
+	wantRedirect(t, e.post(e.childPath(), form), e.childPath())
 
 	want := before
 	want.Children = []store.Child{e.anna}
@@ -94,7 +94,7 @@ func TestEditChildLogoutCheckboxIsShownAndTurnedOff(t *testing.T) {
 		t.Errorf("the page does not show the logout box checked:\n%s", page)
 	}
 
-	wantRedirect(t, e.post(e.childPath(), annasForm()), e.childPath()+"?saved") // box unchecked sends nothing
+	wantRedirect(t, e.post(e.childPath(), annasForm()), e.childPath()) // box unchecked sends nothing
 	want := e.dump()
 	want.Children = []store.Child{e.anna}
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
@@ -153,7 +153,7 @@ func TestAddMinutesAddsToTheCurrentBudgetDay(t *testing.T) {
 	e.now = time.Date(2026, 12, 29, 2, 0, 0, 0, time.UTC) // before the reset: still Monday's budget day
 
 	for _, minutes := range []string{"20", "5"} {
-		wantRedirect(t, e.post(e.childPath()+"/extra-minutes", url.Values{"minutes": {minutes}}), e.childPath()+"?saved")
+		wantRedirect(t, e.post(e.childPath()+"/extra-minutes", url.Values{"minutes": {minutes}}), e.childPath())
 	}
 	e.inTx(func(tx *store.Tx) error {
 		for day, want := range map[string]int{"2026-12-28": 25, "2026-12-29": 0} {
@@ -196,8 +196,8 @@ func TestLockAndLogOutReachAllLoginsOfTheChildOnly(t *testing.T) {
 	e.link("Anna", "laptop", 1001, nil)
 	e.link("Ben", "laptop", 1002, nil)
 
-	wantRedirect(t, e.post(e.childPath()+"/command", url.Values{"command": {"lock"}}), e.childPath()+"?saved")
-	wantRedirect(t, e.post(e.childPath()+"/command", url.Values{"command": {"logout"}}), e.childPath()+"?saved")
+	wantRedirect(t, e.post(e.childPath()+"/command", url.Values{"command": {"lock"}}), e.childPath())
+	wantRedirect(t, e.post(e.childPath()+"/command", url.Values{"command": {"logout"}}), e.childPath())
 
 	both := []screentimev1.Command{screentimev1.Command_COMMAND_LOCK_NOW, screentimev1.Command_COMMAND_LOG_OUT_NOW}
 	desktop := e.pollAs(desktopToken)

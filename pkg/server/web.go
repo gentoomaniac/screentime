@@ -100,6 +100,27 @@ type page struct {
 	CSRF     string
 	LoggedIn bool
 	Error    string
+	// Flash says what the last action did; the snackbar shows it once.
+	Flash string
+}
+
+// loggedInPage starts the data of a page for a logged-in parent. A page that is loaded takes the
+// message the last action left for it, so a reload does not show it again.
+func (w *Web) loggedInPage(r *http.Request, title, csrf string) page {
+	data := page{Title: title, CSRF: csrf, LoggedIn: true}
+	if cookie, err := r.Cookie(sessionCookie); err == nil && r.Method == http.MethodGet {
+		data.Flash = w.sessions.takeFlash(cookie.Value)
+	}
+	return data
+}
+
+// redirectWithFlash answers a POST with a redirect to location, where the snackbar says what
+// the POST did.
+func (w *Web) redirectWithFlash(rw http.ResponseWriter, r *http.Request, location, message string) {
+	if cookie, err := r.Cookie(sessionCookie); err == nil {
+		w.sessions.setFlash(cookie.Value, message)
+	}
+	http.Redirect(rw, r, location, http.StatusSeeOther)
 }
 
 // render writes a page. It is built in a buffer first, so a template error gives a clean 500

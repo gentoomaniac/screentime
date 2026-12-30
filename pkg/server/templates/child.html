@@ -1,5 +1,4 @@
 {{define "content"}}
-{{if .Saved}}<p class="on">Saved.</p>{{end}}
 {{if .Errors}}<div class="error"><p>Not saved:</p><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 
 <section>

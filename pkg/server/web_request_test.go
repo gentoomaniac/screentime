@@ -50,7 +50,7 @@ func TestPagesShowNoRequestOnceAnswered(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
 	e.askForTime("r1", 15, "")
-	wantRedirect(t, e.post(e.childPath()+"/request/deny", url.Values{"request": {"r1"}}), e.childPath()+"?saved")
+	wantRedirect(t, e.post(e.childPath()+"/request/deny", url.Values{"request": {"r1"}}), e.childPath())
 	for _, path := range []string{"/", e.childPath()} {
 		if page := e.get(path).Body.String(); strings.Contains(page, "asks for") {
 			t.Errorf("GET %s shows an answered request:\n%s", path, page)
@@ -109,7 +109,7 @@ func TestApprovingSetsTheGrantAndMarksTheRequest(t *testing.T) {
 			tc.form.Set("request", "r1")
 			want := e.dump()
 
-			wantRedirect(t, e.post(e.childPath()+"/grant", tc.form), e.childPath()+"?saved")
+			wantRedirect(t, e.post(e.childPath()+"/grant", tc.form), e.childPath())
 
 			asked.State, asked.GrantedMinutes, asked.Answered = store.RequestApproved, tc.wantGranted, e.now
 			want.Requests = map[string]store.TimeRequest{"Anna": asked}
@@ -147,7 +147,7 @@ func TestDenyMarksTheRequestAndOnlyOnce(t *testing.T) {
 	e.logIn()
 	asked := e.askForTime("r1", 30, "pretty please")
 
-	wantRedirect(t, e.post(e.childPath()+"/request/deny", url.Values{"request": {"r1"}}), e.childPath()+"?saved")
+	wantRedirect(t, e.post(e.childPath()+"/request/deny", url.Values{"request": {"r1"}}), e.childPath())
 	want := e.dump()
 	asked.State, asked.Answered = store.RequestDenied, e.now
 	if diff := cmp.Diff(map[string]store.TimeRequest{"Anna": asked}, want.Requests); diff != "" {

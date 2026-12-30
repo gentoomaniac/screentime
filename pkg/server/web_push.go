@@ -169,7 +169,7 @@ func (w *Web) editPushDevice(rw http.ResponseWriter, r *http.Request, _ string) 
 		w.fail(rw, r, err)
 		return
 	}
-	http.Redirect(rw, r, "/settings?saved", http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, "/settings", "Saved the notification settings of "+name)
 }
 
 func (w *Web) removePushDevice(rw http.ResponseWriter, r *http.Request, _ string) {
@@ -181,7 +181,7 @@ func (w *Web) removePushDevice(rw http.ResponseWriter, r *http.Request, _ string
 		w.fail(rw, r, err)
 		return
 	}
-	http.Redirect(rw, r, "/settings?saved", http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, "/settings", "Removed the device from the notifications")
 }
 
 func (w *Web) testPush(rw http.ResponseWriter, r *http.Request, _ string) {
@@ -191,5 +191,5 @@ func (w *Web) testPush(rw http.ResponseWriter, r *http.Request, _ string) {
 		Tag:   "test",
 		URL:   "/settings",
 	})
-	http.Redirect(rw, r, "/settings?sent", http.StatusSeeOther)
+	w.redirectWithFlash(rw, r, "/settings", "Test sent to every device; it can take a few seconds to arrive")
 }

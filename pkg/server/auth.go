@@ -24,6 +24,8 @@ type session struct {
 	csrf         string
 	passwordHash string
 	lastUsed     time.Time
+	// flash is what the last action did, for the next page this session loads to show once.
+	flash string
 }
 
 // sessions keeps the logged-in browsers in memory; a restart logs everybody out.
@@ -78,6 +80,29 @@ func (s *sessions) use(id, passwordHash string, now time.Time) (csrf string, ok 
 	}
 	found.lastUsed = now
 	return found.csrf, true
+}
+
+// setFlash keeps a message for the session's next page. It lives with the session, not in a
+// cookie, so the message cannot be made up by the browser.
+func (s *sessions) setFlash(id, message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if found, ok := s.byID[id]; ok {
+		found.flash = message
+	}
+}
+
+// takeFlash returns the session's message, if any, and forgets it.
+func (s *sessions) takeFlash(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found, ok := s.byID[id]
+	if !ok {
+		return ""
+	}
+	message := found.flash
+	found.flash = ""
+	return message
 }
 
 func (s *sessions) end(id string) {
