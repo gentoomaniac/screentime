@@ -21,6 +21,17 @@ on their own screen, and it can't be used to ask about a sibling. If the client 
 non-root caller can't read the root-only state file and is allowed; we trust the children to some
 extent, and the enforcer's re-lock covers the rest.
 
+## Push
+
+Web Push endpoints and keys (design/push.md) are stored in the database; `vapid.json` in the data
+dir holds the private key of the server's push identity (mode 0600). Anyone who gets the key can
+send notifications as the server, not read any. Subscriptions are only added behind the login and
+the CSRF token, and only for `https://` endpoints, so the server never posts to a plain address. The server also never posts to an internal
+address: the endpoint is refused if it is an IP literal of a loopback, private, link-local,
+unspecified, multicast or carrier-grade NAT range, and the push's dialer refuses those ranges on
+the address a name resolves to, at connect time (DNS rebinding). So a logged-in parent, or someone
+holding the session, can't use the server to reach other machines on the home network.
+
 ## What we defend against, and what not
 
 - The child has no way around the limits without admin rights: the client runs as root, state is

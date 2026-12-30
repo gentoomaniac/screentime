@@ -46,6 +46,29 @@ front (then `SCREENTIME_LISTEN=127.0.0.1:8443`, and the proxy must pass the clie
 see the rate limit in [design/server.md](../design/server.md)), or reach it over a VPN. Don't
 forward the port to the internet as it is.
 
+## Notifications on a phone (optional)
+
+The web page can be installed as an app and tell you when a child asks for more time: "Anna
+asks for 1 hour: homework". What it needs:
+
+- **A trusted https address.** Browsers allow push only on one. The self-signed certificate is
+  enough for the clients, but not for a phone: use a real certificate (your reverse proxy with
+  Let's Encrypt, for instance), or install the server's certificate
+  (`/var/lib/screentime-server/tls-cert.pem`) as a trusted certificate on the phone.
+- **Outbound internet on the server.** The notification goes through the browser maker's push
+  service (Google, Apple or Mozilla). Nothing has to reach the server from outside, but a tap on
+  a notification away from home opens the page, which needs your VPN or reverse proxy.
+- **The browser:** Android with Chrome or Firefox works from the browser or installed. An
+  iPhone needs iOS 16.4 or later and the page added to the home screen first (Safari, Share,
+  "Add to Home Screen"), then opened from there.
+
+To turn it on, open the web page at its trusted address on the phone, log in, go to Settings,
+and press "Turn on notifications on this device" under "Notifications on this device". Allow
+the permission, then press "Send a test". Each device is listed there: rename it, untick "Time
+requests", or remove it. The server keeps its push key in `vapid.json` in the data directory;
+keep it with the database, as a new key means turning notifications on again on every device.
+`SCREENTIME_PUSH_CONTACT` (see `server.env`) is the contact the push services may use.
+
 ## Client, on each computer
 
 1. Install the package. The service waits for its config: nothing is polled and nobody

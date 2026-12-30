@@ -22,8 +22,8 @@ as the child and asks the root client over the check socket, which answers only 
 
 - The child picks 15 min, 30 min, 1 h, 2 h, 3 h or the rest of the day, with an optional short
   note. One open request per child; a new one replaces it.
-- The client passes it to the server with the next poll. The parent is told on the web page only
-  (overview and child page) for now; push (e.g. ntfy) later.
+- The client passes it to the server with the next poll. The parent is told on the web page
+  (overview and child page) and by push ([push.md](push.md)).
 - **Approve** opens a grant with the asked span and the "counts toward the limit" checkbox
   (checked by default), adjustable before confirming. **Deny** closes it. The answer goes back with
   the poll, and the child gets a notification.
