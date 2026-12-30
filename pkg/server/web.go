@@ -150,7 +150,6 @@ func (w *Web) render(rw http.ResponseWriter, status int, name string, data any) 
 	}
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rw.Header().Set("Cache-Control", "no-store")
-	rw.Header().Set("X-Content-Type-Options", "nosniff")
 	rw.WriteHeader(status)
 	_, _ = body.WriteTo(rw)
 }
@@ -193,10 +192,26 @@ func refusePostFromElsewhere(rw http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
+// contentSecurityPolicy lets a page load only its own files. Beer CSS, theme.css and our scripts
+// need no inline style or script, which is what makes this strict policy possible: keep it so.
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+	"connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; " +
+	"form-action 'self'; object-src 'none'"
+
+// setSecurityHeaders says how a browser must treat every answer of the web page, the errors and
+// redirects too.
+func setSecurityHeaders(header http.Header) {
+	header.Set("Content-Security-Policy", contentSecurityPolicy)
+	header.Set("Referrer-Policy", "no-referrer")
+	header.Set("X-Frame-Options", "DENY")
+	header.Set("X-Content-Type-Options", "nosniff")
+}
+
 // public wraps a page that needs no login, such as the login form, and gives it the current
 // password hash. While no password is set the whole web page is just the note on how to set one.
 func (w *Web) public(next func(rw http.ResponseWriter, r *http.Request, passwordHash string)) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
+		setSecurityHeaders(rw.Header())
 		hash, err := w.passwordHash(r.Context())
 		if err != nil {
 			w.fail(rw, r, err)

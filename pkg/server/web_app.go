@@ -57,7 +57,7 @@ func serveStatic(name string) http.HandlerFunc {
 			rw.Header().Set("Cache-Control", "no-cache")
 		}
 		rw.Header().Set("Content-Type", contentType)
-		rw.Header().Set("X-Content-Type-Options", "nosniff")
+		setSecurityHeaders(rw.Header())
 		_, _ = rw.Write(content)
 	}
 }
