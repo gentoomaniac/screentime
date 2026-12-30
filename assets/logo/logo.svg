@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>screentime</title>
+  <!-- The mark: a clock face whose ring is the time left, running down. -->
+  <circle cx="128" cy="128" r="96" fill="none" stroke="#d7e3f4" stroke-width="28"/>
+  <!-- time left: 270 degrees of the ring, from 12 o'clock clockwise to 9 o'clock -->
+  <path d="M128 32 A96 96 0 1 1 32 128" fill="none" stroke="#2f80ed" stroke-width="28" stroke-linecap="round"/>
+  <!-- the hands -->
+  <path d="M128 128 V78" stroke="#1b3a5c" stroke-width="16" stroke-linecap="round"/>
+  <path d="M128 128 L164 150" stroke="#1b3a5c" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="128" cy="128" r="12" fill="#1b3a5c"/>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>screentime</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b8cf0"/>
+      <stop offset="1" stop-color="#1f5fb8"/>
+    </linearGradient>
+  </defs>
+  <!-- The frame: a rounded square, for the app icon (web app, applet, packages). -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="6"/>
+  <!-- The mark, light on the frame, inside the maskable safe zone (radius 160 around the centre). -->
+  <g transform="translate(256 256) scale(1.3) translate(-128 -128)">
+    <circle cx="128" cy="128" r="96" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="26"/>
+    <path d="M128 32 A96 96 0 1 1 32 128" fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round"/>
+    <path d="M128 128 V80" stroke="#ffffff" stroke-width="15" stroke-linecap="round"/>
+    <path d="M128 128 L162 149" stroke="#ffffff" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="128" cy="128" r="11" fill="#ffffff"/>
+  </g>
+</svg>
