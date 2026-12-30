@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -33,5 +34,18 @@ func TestThePolicyAllowsNoInlineCodeAndNoOtherOrigin(t *testing.T) {
 		if strings.Contains(contentSecurityPolicy, loose) {
 			t.Errorf("the policy contains %s", loose)
 		}
+	}
+}
+
+func TestPagesNameTheirIconSoTheBrowserDoesNotAskForFaviconIco(t *testing.T) {
+	e := newWebEnv(t)
+	page := e.get("/login").Body.String()
+	_, after, found := strings.Cut(page, `<link rel="icon"`)
+	if !found {
+		t.Fatalf("no icon link on the login page: %s", page)
+	}
+	href, _, _ := strings.Cut(strings.SplitN(after, `href="`, 2)[1], `"`)
+	if rec := e.get(href); rec.Code != http.StatusOK {
+		t.Errorf("the icon %s answers %d", href, rec.Code)
 	}
 }
