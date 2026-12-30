@@ -1,0 +1,77 @@
+# Parents' web page: Material 3 redesign
+
+Decided with the user on 2026-12-30. Input: a design proposal by GPT (gpt-6.1-sol), adapted here.
+Replaces the plain look of the pages in design/server.md; what the pages can do stays as there.
+
+## Decisions
+
+- **Material 3 through [Beer CSS](https://github.com/beercss/beercss)** (MIT), pinned and vendored
+  into the binary (`pkg/server/static`, license kept), no CDN at run time, no web fonts from
+  elsewhere. Icons: Material Symbols as a vendored font or the SVGs we need, also embedded.
+- **Our own small Material time picker** (dialog with hour/minute entry, keyboard and direct typing)
+  and our own menus, dialogs and snackbars where Beer CSS has none that fit.
+- **JavaScript may be required.** The page no longer has to work without it (user, 2026-12-30).
+  It stays server-rendered with `html/template` and plain form POSTs with CSRF; JavaScript adds
+  the pickers, menus, dialogs, tabs and snackbars. No SPA framework.
+- Seed colour teal `#006A6A` with blue accents from the logo; light and dark following the system,
+  with a System/Light/Dark choice in Settings. Works at 360 px, keyboard and screen reader, WCAG AA.
+
+## Structure
+
+Three destinations: **Overview, Computers, Settings**. Phone: bottom navigation; from about 840 px
+a navigation rail. "Sign out of parent page" lives in Settings (not to be confused with logging a
+child out).
+
+- **Overview:** pending requests on top ("Anna asks for 1 hour · Review"), then one card per child
+  in a stable order (requests never reorder the cards): time left as a ring and number, used / today's
+  budget, separate own-budget logins as their own rows, the active grant ("Unlocked until 19:15 ·
+  counts · End…"), computers reported within 2 minutes, use after time was up when above 0.
+  Visible actions: **Add minutes**, **Unlock…**; the ⋮ menu: Edit rules, Lock now…, Log out all
+  sessions…. "Add child" sits below the cards.
+- **Child page, three tabs** (real links, `aria-current`): **Today** (as the card, plus devices and
+  recent overtime), **Rules** (weekly editor, reset, warnings, grace, logout policy),
+  **Statistics** (the existing graphs with a data table each, range 7d/30d/90d/1y, collection
+  setting).
+- **Computers:** add computer (the one-time token page stays), link logins, own budgets, admin
+  warnings; ⋮ per computer: Link login, Remove computer…; per login: Unlink….
+- **Settings:** retention, theme, notifications on this device, sign out.
+
+## Key flows
+
+- **Request review:** the push opens the prepared form directly: span (the six presets, the asked
+  one chosen), "Counts toward the limit" checked with a line on what it means, the computed end
+  time, "Replaces the current grant" if there is one, **Deny** / **Approve**. Tap the notification,
+  tap Approve. A request answered or replaced meanwhile: "This request changed; nothing was
+  approved", then the current state.
+- **Unlock** opens with 1 hour and counting checked. When all applicable budgets are used up,
+  say that a counting grant adds no time; never untick counting silently.
+- **Weekly rules editor:** day summaries (Mon 2 h | Tue 2 h …), one day expanded: budget minutes,
+  "All day" or "Selected windows" with start/end time pickers per window, Add/Remove, blocked
+  windows the same way, an explicit "24:00" end. Copy day to… (target days unticked; budget and
+  windows ticked) changes the draft; Save commits. Explain: no allowed windows = all day, blocked
+  always wins; show the server time zone and the reset ("Budget day starts 04:00").
+- **Confirmations** in our own dialogs naming the child and what happens: log out (unsaved work),
+  lock (a one-off command, delivered when the computer next checks in), end grant, unlink/remove
+  (deletes its usage), statistics off (deletes history). No extra confirmation for approving.
+- **Feedback:** a snackbar after each POST/redirect saying exactly what happened ("Added 30 minutes
+  to Anna's shared time for this budget day", "Logout queued; delivered when the computer next
+  checks in"); never "Locked" without the computer confirming it. No server-side undo in this
+  redesign; Undo only for unsaved draft edits.
+
+## States
+
+Text, icon and colour together: time left (teal ring + number), almost out (amber, below the first
+warning), out (red "No time left"), blocked by the schedule (blocked-clock), lock requested (neutral,
+"queued"), reported recently (presence dot + time), not counting grant (own icon, "doesn't count").
+Charts keep their non-colour patterns.
+
+## Phases
+
+1. **Shell:** Beer CSS vendored, theme tokens, navigation (bottom bar / rail), overview cards,
+   snackbar feedback; every existing POST kept.
+2. **Decisions:** request review form from push, Unlock and Add minutes as dialogs, ⋮ menus,
+   confirmation dialogs.
+3. **Child tabs and rules editor:** Today / Rules / Statistics, the time picker, structured windows,
+   24:00, copy day.
+4. **Polish:** accessibility pass (keyboard, TalkBack, 200 % zoom), payload check, concurrent
+   answers by two parents.

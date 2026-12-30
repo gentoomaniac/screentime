@@ -62,10 +62,9 @@ project already has both; ask there when we get to it).
   whatever the header says. There is no limit over all clients together, so a
   child on the home network cannot lock the parent out. The CPU is protected instead: at most 2
   bcrypt checks run at a time, the other logins wait.
-- **Pages:** overview, one page per child, computers. Server-rendered with `html/template` (never cached), JavaScript
-  only for turning on push on a device (`/static/push.js`, on the settings page) and a
-  `confirm()` on removing things: every page works without it, and the one thing that needs it,
-  the "Turn on notifications" button, stays hidden without it. The manifest, icons and service
+- **Pages:** overview, one page per child, computers. Server-rendered with `html/template` (never cached).
+  The look and the JavaScript (Material 3, pickers, menus, dialogs; JavaScript may be required)
+  are in [web-ui.md](web-ui.md); push is turned on through `/static/push.js` on the settings page. The manifest, icons and service
   worker are public files (the browser fetches them without the session); the CSRF token is also
   in a `<meta>` tag for push.js (design/push.md). Times are in the server's time zone. A
   login counts as on now if its computer reported it within the last 2 minutes. The numbers on
