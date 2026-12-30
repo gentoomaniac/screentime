@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit go-module systemd
+inherit go-module systemd xdg
 
 DESCRIPTION="Screen time limits for children's Linux accounts, shared across computers"
 HOMEPAGE="https://github.com/gentoomaniac/screentime"
@@ -54,6 +54,12 @@ src_install() {
 
 	systemd_dounit packaging/systemd/screentime-server.service packaging/systemd/screentime-client.service
 
+	# The Plasma applet: the package files only, not its tests.
+	insinto /usr/share/plasma/plasmoids/net.gentoomaniac.screentime
+	doins applet/metadata.json
+	doins -r applet/contents
+	newicon -s scalable assets/logo/logo-framed.svg screentime.svg
+
 	dodoc README.md docs/install.md docs/pam.md
 	# Not compressed, so they can be copied as they are.
 	docinto examples
@@ -62,8 +68,14 @@ src_install() {
 }
 
 pkg_postinst() {
+	xdg_pkg_postinst
+	elog "The Screen Time panel applet needs kde-plasma/plasma-workspace; add it with \"Add Widgets\"."
 	elog "Set up the server and the client as ${EROOT}/usr/share/doc/${PF}/install.md says."
 	elog "The PAM login check is a manual step: read ${EROOT}/usr/share/doc/${PF}/pam.md*"
 	elog "(it is compressed) before editing /etc/pam.d, and take the PAM lines out BEFORE you unmerge this"
 	elog "package: with the binary gone, the check fails and the children can't log in."
+}
+
+pkg_postrm() {
+	xdg_pkg_postrm
 }

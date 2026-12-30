@@ -63,6 +63,11 @@ forward the port to the internet as it is.
    for it to count.
 6. PAM: follow [pam.md](pam.md). Without it the client still counts, warns and locks, but a
    child out of time can log in again at the login screen.
+7. Optional, on a KDE Plasma 6 desktop: the package installs the panel applet. The child (or you,
+   in their session) right-clicks the panel or desktop, chooses "Add Widgets", and looks for
+   "Screen Time". The applet shows the time left like a clock face, the week's rules on a click,
+   and a "Request more time" button. It runs `/usr/bin/screentime-client status --json` as the
+   child and asks the running client service, so that must be up.
 
 ## A first test
 

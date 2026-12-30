@@ -7,7 +7,8 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/gentoomaniac/screentime"
 license=('MIT')
 depends=('systemd' 'pam' 'util-linux')
-optdepends=('sudo: lets the client show which children have admin rights')
+optdepends=('sudo: lets the client show which children have admin rights'
+            'plasma-workspace: the Screen Time panel applet (also plasma5support)')
 makedepends=('go')
 # No backup=: the package installs no file under /etc/screentime (an example config with a made-up
 # token would make the client poll nonsense). The config is written by hand, see docs/install.md.
@@ -32,6 +33,12 @@ package() {
 
   install -Dm644 -t "$pkgdir/usr/lib/systemd/system" packaging/systemd/*.service
   install -Dm644 packaging/systemd/screentime.sysusers "$pkgdir/usr/lib/sysusers.d/screentime.conf"
+
+  # The Plasma applet: the package files only, not its tests.
+  local plasmoid="$pkgdir/usr/share/plasma/plasmoids/net.gentoomaniac.screentime"
+  install -Dm644 applet/metadata.json "$plasmoid/metadata.json"
+  (cd applet && find contents -type f -exec install -Dm644 {} "$plasmoid/{}" \;)
+  install -Dm644 assets/logo/logo-framed.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/screentime.svg"
 
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/examples" packaging/examples/*
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/install.md docs/pam.md
