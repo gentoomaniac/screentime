@@ -13,8 +13,10 @@
 <form method="post" action="/settings">
 {{template "csrf" .}}
 <p>How long the statistics keep used minutes, grants and requests. Older history is deleted once a day. What the limits need today is never deleted.</p>
+<fieldset>
+<legend>Keep the history for</legend>
 {{range .Retentions}}<label><input type="radio" name="retention" value="{{.Value}}"{{if .Chosen}} checked{{end}}> {{.Label}}</label>
-{{end}}
+{{end}}</fieldset>
 <p><button>Save</button></p>
 </form>
 </section>

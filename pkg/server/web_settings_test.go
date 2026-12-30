@@ -18,7 +18,7 @@ func TestSettingsPageOffersTheRetentionsWithTheYearChosen(t *testing.T) {
 	page := e.get("/settings").Body.String()
 
 	for _, want := range []string{
-		`action="/settings"`, `name="retention" value="90d"> 90 days`, `name="retention" value="1y" checked> 1 year`,
+		`<legend>Keep the history for</legend>`, `action="/settings"`, `name="retention" value="90d"> 90 days`, `name="retention" value="1y" checked> 1 year`,
 		`name="retention" value="2y"> 2 years`, `name="retention" value="forever"> forever`, `href="/settings"`,
 	} {
 		if !strings.Contains(page, want) {
