@@ -33,6 +33,7 @@ type Web struct {
 	location    *time.Location
 	now         func() time.Time
 	fingerprint string // of the server certificate, shown when a computer is added
+	pusher      *Pusher
 
 	sessions    *sessions
 	limiter     *loginLimiter
@@ -41,12 +42,13 @@ type Web struct {
 }
 
 // NewWeb makes the web page. Times are shown in location.
-func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fingerprint string) *Web {
+func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fingerprint string, pusher *Pusher) *Web {
 	w := &Web{
 		store:       db,
 		location:    location,
 		now:         now,
 		fingerprint: fingerprint,
+		pusher:      pusher,
 		sessions:    newSessions(),
 		limiter:     newLoginLimiter(),
 		bcryptSlots: make(chan struct{}, maxParallelBcrypt),
@@ -76,6 +78,10 @@ func (w *Web) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /children/{id}/request/deny", w.authenticated(w.denyRequest))
 	mux.HandleFunc("GET /settings", w.authenticated(w.showSettings))
 	mux.HandleFunc("POST /settings", w.authenticated(w.saveSettings))
+	mux.HandleFunc("POST /push/subscribe", w.authenticated(w.subscribePush))
+	mux.HandleFunc("POST /push/test", w.authenticated(w.testPush))
+	mux.HandleFunc("POST /push/{id}", w.authenticated(w.editPushDevice))
+	mux.HandleFunc("POST /push/{id}/remove", w.authenticated(w.removePushDevice))
 	mux.HandleFunc("GET /computers", w.authenticated(w.computers))
 	mux.HandleFunc("POST /computers", w.authenticated(w.addComputer))
 	mux.HandleFunc("POST /computers/{id}/logins", w.authenticated(w.linkLogin))

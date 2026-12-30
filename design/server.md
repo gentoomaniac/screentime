@@ -55,8 +55,12 @@ project already has both; ask there when we get to it).
   every login shares the proxy's address. There is no limit over all clients together, so a
   child on the home network cannot lock the parent out. The CPU is protected instead: at most 2
   bcrypt checks run at a time, the other logins wait.
-- **Pages:** overview, one page per child, computers. Server-rendered with `html/template` (never cached), no
-  JavaScript beyond a `confirm()` on removing things. Times are in the server's time zone. A
+- **Pages:** overview, one page per child, computers. Server-rendered with `html/template` (never cached), JavaScript
+  only for turning on push on a device (`/static/push.js`, on the settings page) and a
+  `confirm()` on removing things: every page works without it, and the one thing that needs it,
+  the "Turn on notifications" button, stays hidden without it. The manifest, icons and service
+  worker are public files (the browser fetches them without the session); the CSRF token is also
+  in a `<meta>` tag for push.js (design/push.md). Times are in the server's time zone. A
   login counts as on now if its computer reported it within the last 2 minutes. The numbers on
   the overview come from the same function as the Poll answer. Every change is a POST followed
   by a redirect, except adding a computer: its token is not stored, so the response to that POST

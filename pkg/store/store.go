@@ -108,6 +108,16 @@ var migrations = []string{`
 	CREATE INDEX grant_history_child ON grant_history (child_id, from_at);
 `, `
 	ALTER TABLE children ADD COLUMN statistics INTEGER NOT NULL DEFAULT 1; -- 0 keeps no history beyond what enforcement needs
+`, `
+	CREATE TABLE push_subscriptions (
+		id       INTEGER PRIMARY KEY,
+		endpoint TEXT NOT NULL UNIQUE,
+		p256dh   TEXT NOT NULL,
+		auth     TEXT NOT NULL,
+		name     TEXT NOT NULL,
+		added    INTEGER NOT NULL, -- unix seconds
+		kinds    TEXT NOT NULL -- comma-separated kinds of notification this device gets
+	);
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

@@ -33,8 +33,11 @@ type webEnv struct {
 	t     testing.TB
 	store *store.Store
 	web   *Web
-	mux   *http.ServeMux
-	now   time.Time
+	// pusher sends to whatever endpoints the test stores as devices; wait for it with
+	// pusher.queued.Wait().
+	pusher *Pusher
+	mux    *http.ServeMux
+	now    time.Time
 
 	cookie string // "name=value" of the logged-in session, empty before login
 	csrf   string
@@ -61,7 +64,17 @@ func newWebEnv(t testing.TB) *webEnv {
 			t.Errorf("the web page logged: %s", e.logs.String())
 		}
 	})
-	e.web = NewWeb(db, time.UTC, func() time.Time { return e.now }, "AB:CD")
+	vapidKeys, err := LoadVAPIDKeys(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.pusher = NewPusher(db, vapidKeys, "https://example.test/contact")
+	// The tests' push service is on loopback, which the real dialer refuses.
+	e.pusher.client.Transport = http.DefaultTransport
+	pushCtx, stopPusher := context.WithCancel(context.Background())
+	go e.pusher.Run(pushCtx)
+	t.Cleanup(stopPusher)
+	e.web = NewWeb(db, time.UTC, func() time.Time { return e.now }, "AB:CD", e.pusher)
 	e.mux = http.NewServeMux()
 	e.web.Register(e.mux)
 
@@ -174,9 +187,10 @@ type dump struct {
 	// Requests are the children's current requests for more time, by child name.
 	Requests map[string]store.TimeRequest
 	// Overtime is the minutes used while not allowed, by child name and budget day.
-	Overtime     map[string]map[string]int
-	Retention    store.Retention
-	PasswordHash string
+	Overtime          map[string]map[string]int
+	Retention         store.Retention
+	PasswordHash      string
+	PushSubscriptions []store.PushSubscription
 }
 
 func (e *webEnv) dump() dump {
@@ -228,6 +242,9 @@ func (e *webEnv) dump() dump {
 			}
 		}
 		if d.Retention, err = tx.Retention(); err != nil {
+			return err
+		}
+		if d.PushSubscriptions, err = tx.PushSubscriptions(); err != nil {
 			return err
 		}
 		d.PasswordHash, err = tx.PasswordHash()

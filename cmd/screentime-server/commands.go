@@ -53,6 +53,8 @@ type ServeCmd struct {
 
 	Listen   string `env:"SCREENTIME_LISTEN" default:":8443" help:"Address to listen on."`
 	TimeZone string `env:"SCREENTIME_TIME_ZONE" help:"IANA time zone of the rules, e.g. Europe/Berlin. Default: the machine's."`
+	// The push services may show this to whoever runs the server, if its notifications cause trouble.
+	PushContact string `env:"SCREENTIME_PUSH_CONTACT" default:"https://github.com/gentoomaniac/screentime" help:"Contact the push services may use: an https URL or an e-mail address."`
 }
 
 func (c *ServeCmd) Run(data *DataConfig) error {
@@ -70,10 +72,15 @@ func (c *ServeCmd) Run(data *DataConfig) error {
 		return err
 	}
 	log.Info().Str("fingerprint", server.Fingerprint(cert)).Msg("certificate")
+	vapidKeys, err := server.LoadVAPIDKeys(data.DataDir)
+	if err != nil {
+		return err
+	}
+	pusher := server.NewPusher(db, vapidKeys, c.PushContact)
 
 	mux := http.NewServeMux()
 	mux.Handle(screentimev1connect.NewClientServiceHandler(&server.ClientService{Store: db, Location: location, Now: time.Now}))
-	server.NewWeb(db, location, time.Now, server.Fingerprint(cert)).Register(mux)
+	server.NewWeb(db, location, time.Now, server.Fingerprint(cert), pusher).Register(mux)
 	httpServer := &http.Server{
 		Addr:              c.Listen,
 		Handler:           mux,
@@ -88,6 +95,7 @@ func (c *ServeCmd) Run(data *DataConfig) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go server.RunPruner(ctx, db, location, time.Now)
+	go pusher.Run(ctx)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

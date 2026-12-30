@@ -8,6 +8,7 @@ import (
 
 type settingsPage struct {
 	page
+	pushPage
 	Retentions []retentionChoice
 	Saved      bool
 }
@@ -29,6 +30,9 @@ func (w *Web) showSettings(rw http.ResponseWriter, r *http.Request, csrf string)
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		retention, err := tx.Retention()
 		if err != nil {
+			return err
+		}
+		if data.pushPage, err = w.pushPage(tx, r); err != nil {
 			return err
 		}
 		for _, choice := range store.Retentions {

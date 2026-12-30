@@ -50,7 +50,7 @@ func TestOpenMigratesEmptyDatabase(t *testing.T) {
 	}
 	defer s.Close()
 
-	want := []string{"children", "commands", "computers", "extra_minutes", "grant_history", "grants", "hour_usage", "logins", "requests", "settings", "usage"}
+	want := []string{"children", "commands", "computers", "extra_minutes", "grant_history", "grants", "hour_usage", "logins", "push_subscriptions", "requests", "settings", "usage"}
 	if got := tableNames(t, s); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
@@ -429,6 +429,7 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 	for _, statement := range []string{
 		"DROP TABLE grant_history",
 		"DROP TABLE hour_usage",
+		"DROP TABLE push_subscriptions",
 		"DROP TABLE requests",
 		"ALTER TABLE usage DROP COLUMN overtime_minutes",
 		"ALTER TABLE children DROP COLUMN statistics",
