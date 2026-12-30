@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="assets/logo/logo-framed.svg" alt="screentime logo" width="128" height="128">
+  <img src="assets/logo/banner.svg" alt="screentime: screen time limits for Linux families" width="100%">
 </p>
-
-<h1 align="center">screentime</h1>
 
 <p align="center">
   <a href="https://github.com/gentoomaniac/screentime/actions/workflows/tests.yaml"><img src="https://github.com/gentoomaniac/screentime/actions/workflows/tests.yaml/badge.svg?branch=main" alt="Tests"></a>

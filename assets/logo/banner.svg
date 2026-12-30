@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320">
+  <title>screentime: screen time limits for Linux families</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b8cf0"/>
+      <stop offset="1" stop-color="#173f7a"/>
+    </linearGradient>
+    <clipPath id="card"><rect width="1280" height="320" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="320" fill="url(#bg)"/>
+    <!-- a faint oversized ring behind everything, echoing the mark -->
+    <circle cx="1150" cy="40" r="260" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="60"/>
+
+    <!-- the mark -->
+    <g transform="translate(70 60) scale(0.78)">
+      <circle cx="128" cy="128" r="96" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="26"/>
+      <path d="M128 32 A96 96 0 1 1 32 128" fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round"/>
+      <path d="M128 128 V80" stroke="#ffffff" stroke-width="15" stroke-linecap="round"/>
+      <path d="M128 128 L162 149" stroke="#ffffff" stroke-width="15" stroke-linecap="round"/>
+      <circle cx="128" cy="128" r="11" fill="#ffffff"/>
+    </g>
+
+    <!-- wordmark and tagline -->
+    <g font-family="'Inter','Noto Sans','Segoe UI','Helvetica Neue',Arial,sans-serif" fill="#ffffff">
+      <text x="300" y="158" font-size="84" font-weight="700" letter-spacing="-1.5">screentime</text>
+      <text x="303" y="208" font-size="28" fill-opacity="0.88">Screen time limits for Linux families</text>
+      <text x="303" y="248" font-size="20" fill-opacity="0.65">KDE Plasma · one budget across all computers · a web page for the parents</text>
+    </g>
+
+    <!-- a little week: allowed time per day, like the applet's calendar -->
+    <g transform="translate(1040 96) scale(0.8)">
+      <g fill="#ffffff" fill-opacity="0.14">
+        <rect x="0"   y="0" width="28" height="152" rx="7"/>
+        <rect x="36"  y="0" width="28" height="152" rx="7"/>
+        <rect x="72"  y="0" width="28" height="152" rx="7"/>
+        <rect x="108" y="0" width="28" height="152" rx="7"/>
+        <rect x="144" y="0" width="28" height="152" rx="7"/>
+        <rect x="180" y="0" width="28" height="152" rx="7"/>
+        <rect x="216" y="0" width="28" height="152" rx="7"/>
+      </g>
+      <g fill="#7ee0a8">
+        <rect x="0"   y="96" width="28" height="30" rx="5"/>
+        <rect x="36"  y="96" width="28" height="30" rx="5"/>
+        <rect x="72"  y="96" width="28" height="30" rx="5"/>
+        <rect x="108" y="96" width="28" height="30" rx="5"/>
+        <rect x="144" y="90" width="28" height="40" rx="5"/>
+        <rect x="180" y="58" width="28" height="78" rx="5"/>
+        <rect x="216" y="44" width="28" height="96" rx="5"/>
+      </g>
+      <!-- today -->
+      <rect x="70" y="-6" width="32" height="164" rx="9" fill="none" stroke="#ffffff" stroke-opacity="0.7" stroke-width="2.5"/>
+      <rect x="66" y="108" width="40" height="3" rx="1.5" fill="#ffffff"/>
+    </g>
+  </g>
+</svg>
