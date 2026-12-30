@@ -34,6 +34,9 @@ type Child struct {
 	// LogoutAfterGrace ends desktop sessions once the grace period is over; if not, they are
 	// only locked. Text and SSH sessions are always logged out.
 	LogoutAfterGrace bool
+	// Statistics is whether history is kept for the graphs. Off keeps only what enforcement
+	// needs, and no hourly use.
+	Statistics bool
 }
 
 // Computer is a machine running the client.
@@ -89,6 +92,7 @@ func (tx *Tx) AddChild(name string) (Child, error) {
 		},
 		WarningMinutes: defaultWarningMinutes,
 		GraceMinutes:   defaultGraceMinutes,
+		Statistics:     true,
 	}
 	for day := range child.Rules.BudgetMinutes {
 		child.Rules.BudgetMinutes[day] = defaultBudgetMinutes
@@ -116,6 +120,13 @@ func (tx *Tx) UpdateChild(child Child) error {
 		WHERE id = ?`,
 		child.Rules.ResetMinute, toJSON(child.Rules.BudgetMinutes), toJSON(child.Rules.Allowed),
 		toJSON(child.Rules.Denied), toJSON(child.WarningMinutes), child.GraceMinutes, child.LogoutAfterGrace, child.ID)
+	return err
+}
+
+// SetStatistics turns the child's statistics on or off. It deletes nothing; see PruneHistory and
+// DeleteHourUsage.
+func (tx *Tx) SetStatistics(childID int64, on bool) error {
+	_, err := tx.tx.ExecContext(tx.ctx, "UPDATE children SET statistics = ? WHERE id = ?", on, childID)
 	return err
 }
 
@@ -185,7 +196,7 @@ func (tx *Tx) LinkLogin(childName, computerName string, uid uint32, ownBudget []
 // Children lists all children by name.
 func (tx *Tx) Children() ([]Child, error) {
 	rows, err := tx.tx.QueryContext(tx.ctx, `
-		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes, logout_after_grace
+		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes, logout_after_grace, statistics
 		FROM children ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -206,7 +217,7 @@ func scanChild(row interface{ Scan(...any) error }) (Child, error) {
 	var child Child
 	var budget, allowed, denied, warning string
 	err := row.Scan(&child.ID, &child.Name, &child.Rules.ResetMinute, &budget, &allowed, &denied, &warning,
-		&child.GraceMinutes, &child.LogoutAfterGrace)
+		&child.GraceMinutes, &child.LogoutAfterGrace, &child.Statistics)
 	if err != nil {
 		return Child{}, err
 	}
@@ -287,7 +298,7 @@ func (tx *Tx) queryLogins(query string, args ...any) ([]Login, error) {
 // ChildByID returns the child with that id, or ErrNotFound.
 func (tx *Tx) ChildByID(id int64) (Child, error) {
 	child, err := scanChild(tx.tx.QueryRowContext(tx.ctx, `
-		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes, logout_after_grace
+		SELECT id, name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes, logout_after_grace, statistics
 		FROM children WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Child{}, ErrNotFound
@@ -326,6 +337,13 @@ func (tx *Tx) RecordHours(loginID int64, budgetDay string, minutes map[int]int) 
 		}
 	}
 	return nil
+}
+
+// DeleteHourUsage deletes the hourly use of all the child's logins.
+func (tx *Tx) DeleteHourUsage(childID int64) error {
+	_, err := tx.tx.ExecContext(tx.ctx,
+		"DELETE FROM hour_usage WHERE login_id IN (SELECT id FROM logins WHERE child_id = ?)", childID)
+	return err
 }
 
 // HourMinutes returns a login's stored minutes per hour of a budget day; hours without are absent.

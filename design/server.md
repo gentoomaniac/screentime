@@ -107,6 +107,12 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
   shortest retention is far longer than the current and previous budget day and a running grant
   (which ends after now), so what enforcement needs is never deleted. Requests still in use stay
   whatever their age: the one the child's answer shows (pending, or answered less than 24 hours ago).
+- **Statistics per child** (T17): on by default, a button on the child page (POST + CSRF). Off
+  keeps only the child's current and previous budget day and no hourly use: Poll still stores the
+  totals the limits need but drops the reported hours, and the daily prune deletes the rest
+  whatever the retention. Turning it off asks with `confirm()` and deletes the older history at
+  once (a running grant and the requests still in use stay; grants and requests are cut at the
+  start of the previous budget day); turning it on again restores nothing.
 - **Pending commands:** one row per login of the child when a command is made; the row is deleted
   when handed out to that login's computer, in the same transaction as the Poll answer.
 

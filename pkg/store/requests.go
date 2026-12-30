@@ -87,6 +87,32 @@ func (tx *Tx) Request(childID int64, now time.Time) (request TimeRequest, found 
 	return request, true, nil
 }
 
+// Requests returns all of the child's requests, oldest first.
+func (tx *Tx) Requests(childID int64) ([]TimeRequest, error) {
+	rows, err := tx.tx.QueryContext(tx.ctx, `
+		SELECT id, span_minutes, note, made, state, granted_minutes, answered FROM requests
+		WHERE child_id = ? ORDER BY made, rowid`, childID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var requests []TimeRequest
+	for rows.Next() {
+		var request TimeRequest
+		var made int64
+		var answered sql.NullInt64
+		if err := rows.Scan(&request.ID, &request.SpanMinutes, &request.Note, &made, &request.State, &request.GrantedMinutes, &answered); err != nil {
+			return nil, err
+		}
+		request.Made = time.UnixMilli(made)
+		if answered.Valid {
+			request.Answered = time.UnixMilli(answered.Int64)
+		}
+		requests = append(requests, request)
+	}
+	return requests, rows.Err()
+}
+
 // AnswerRequest marks the child's current request, if it has the given id and is pending,
 // approved or denied. It reports false otherwise, e.g. for a request that was replaced or
 // answered already.

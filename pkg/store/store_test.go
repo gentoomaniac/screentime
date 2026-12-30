@@ -431,6 +431,7 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 		"DROP TABLE hour_usage",
 		"DROP TABLE requests",
 		"ALTER TABLE usage DROP COLUMN overtime_minutes",
+		"ALTER TABLE children DROP COLUMN statistics",
 		"ALTER TABLE children DROP COLUMN logout_after_grace",
 		"PRAGMA user_version = 3",
 		`INSERT INTO children (name, reset_minute, budget_minutes, allowed, denied, warning_minutes, grace_minutes)
@@ -456,6 +457,9 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 		}
 		if child.LogoutAfterGrace {
 			t.Error("LogoutAfterGrace of an existing child = true, want false")
+		}
+		if !child.Statistics {
+			t.Error("Statistics of an existing child = false, want on")
 		}
 		child.LogoutAfterGrace = true
 		if err := tx.UpdateChild(child); err != nil {

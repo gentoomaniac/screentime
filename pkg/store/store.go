@@ -106,6 +106,8 @@ var migrations = []string{`
 		ended      INTEGER -- unix seconds; set when the parent ended it before until
 	);
 	CREATE INDEX grant_history_child ON grant_history (child_id, from_at);
+`, `
+	ALTER TABLE children ADD COLUMN statistics INTEGER NOT NULL DEFAULT 1; -- 0 keeps no history beyond what enforcement needs
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

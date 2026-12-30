@@ -244,6 +244,7 @@ func TestAddChild(t *testing.T) {
 		},
 		WarningMinutes: []int{10, 2},
 		GraceMinutes:   10,
+		Statistics:     true,
 	}}
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
 		t.Errorf("store after adding Ben (-want +got):\n%s", diff)

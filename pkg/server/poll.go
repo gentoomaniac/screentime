@@ -53,6 +53,7 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 			return err
 		}
 
+		statistics := statisticsOfChildren{}
 		for _, report := range req.Msg.Logins {
 			index := slices.IndexFunc(logins, func(login store.Login) bool { return login.UID == report.Uid })
 			if index < 0 {
@@ -65,7 +66,7 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 			if err != nil {
 				return err
 			}
-			if err := tx.RecordHours(logins[index].ID, report.BudgetDay, hourMinutes(report)); err != nil {
+			if err := recordHours(tx, statistics, logins[index], report); err != nil {
 				return err
 			}
 			if report.OpenRequest != nil {
@@ -155,6 +156,26 @@ var requestStatesToProto = map[store.RequestState]screentimev1.RequestState{
 	store.RequestPending:  screentimev1.RequestState_REQUEST_STATE_PENDING,
 	store.RequestApproved: screentimev1.RequestState_REQUEST_STATE_APPROVED,
 	store.RequestDenied:   screentimev1.RequestState_REQUEST_STATE_DENIED,
+}
+
+// statisticsOfChildren is whether each child, by id, has statistics on, read once per poll.
+type statisticsOfChildren map[int64]bool
+
+// recordHours stores the report's minutes per hour, unless the login's child has statistics off.
+func recordHours(tx *store.Tx, statistics statisticsOfChildren, login store.Login, report *screentimev1.LoginReport) error {
+	on, known := statistics[login.ChildID]
+	if !known {
+		child, err := tx.ChildByID(login.ChildID)
+		if err != nil {
+			return err
+		}
+		on = child.Statistics
+		statistics[login.ChildID] = on
+	}
+	if !on {
+		return nil
+	}
+	return tx.RecordHours(login.ID, report.BudgetDay, hourMinutes(report))
 }
 
 // hourMinutes is the report's minutes per hour. The hourly use is only for the statistics, so it

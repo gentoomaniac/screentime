@@ -30,6 +30,8 @@ type childPage struct {
 	// Overtime lists the days of the last week with use after the time was up, newest first.
 	Overtime []overtimeDay
 	Grant    grantControls
+	// Statistics is whether history is kept for this child.
+	Statistics bool
 	// Request is the child's pending request for more time, nil if none.
 	Request *requestView
 	Form    childForm
@@ -184,15 +186,16 @@ func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childP
 		return childPage{}, err
 	}
 	return childPage{
-		page:      page{Title: child.Name, CSRF: csrf, LoggedIn: true},
-		ID:        child.ID,
-		Name:      child.Name,
-		BudgetDay: status.BudgetDay,
-		Left:      status.MinutesLeft,
-		Overtime:  overtimeDays,
-		Grant:     w.grantControlsFor(csrf, child.ID, input, status),
-		Request:   request,
-		Form:      formOfChild(child),
+		page:       page{Title: child.Name, CSRF: csrf, LoggedIn: true},
+		ID:         child.ID,
+		Name:       child.Name,
+		BudgetDay:  status.BudgetDay,
+		Left:       status.MinutesLeft,
+		Overtime:   overtimeDays,
+		Grant:      w.grantControlsFor(csrf, child.ID, input, status),
+		Statistics: child.Statistics,
+		Request:    request,
+		Form:       formOfChild(child),
 	}, nil
 }
 
@@ -346,6 +349,24 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 func (w *Web) endGrant(rw http.ResponseWriter, r *http.Request, csrf string) {
 	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
 		return nil, tx.EndGrant(child.ID, w.now())
+	})
+}
+
+// setStatistics turns the child's statistics on or off. Turning them off deletes the older history
+// at once; the page asks first.
+func (w *Web) setStatistics(rw http.ResponseWriter, r *http.Request, csrf string) {
+	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
+		choice := r.PostFormValue("statistics")
+		if choice != "on" && choice != "off" {
+			return []string{"Statistics: choose on or off"}, nil
+		}
+		if err := tx.SetStatistics(child.ID, choice == "on"); err != nil {
+			return nil, err
+		}
+		if choice == "on" {
+			return nil, nil
+		}
+		return nil, dropHistoryBeyondEnforcement(tx, *child, w.location, w.now())
 	})
 }
 

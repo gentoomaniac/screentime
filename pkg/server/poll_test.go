@@ -525,3 +525,48 @@ func TestPollNeverFailsOnHourlyData(t *testing.T) {
 		t.Errorf("hours differ (-want +got):\n%s", diff)
 	}
 }
+
+func TestPollWithStatisticsOffStoresTheTotalsButNoHours(t *testing.T) {
+	e := newEnv(t)
+	e.link("desktop", 1000, nil)
+	e.inTx(func(tx *store.Tx) error { return tx.SetStatistics(e.anna.ID, false) })
+	r := report(1000, "2026-12-29", 50)
+	r.Hours = []*screentimev1.HourUsage{{Hour: 9, Minutes: 30}}
+
+	got := e.poll("desktop", r)
+
+	assertResponse(t, got, e.wantResponse(map[uint32]*screentimev1.LoginState{1000: state("2026-12-29", 70)}))
+	if hours := e.hourMinutes(1000, "2026-12-29"); len(hours) != 0 {
+		t.Errorf("hours = %v, want none while statistics are off", hours)
+	}
+}
+
+func TestPollKeepsTheStatisticsSettingPerChildAcrossTheLoginsOfAPoll(t *testing.T) {
+	e := newEnv(t)
+	e.inTx(func(tx *store.Tx) error {
+		if _, err := tx.AddChild("Ben"); err != nil {
+			return err
+		}
+		for _, uid := range []uint32{1000, 1002} {
+			if _, err := tx.LinkLogin("Anna", "desktop", uid, nil); err != nil {
+				return err
+			}
+		}
+		_, err := tx.LinkLogin("Ben", "desktop", 1001, nil)
+		return err
+	})
+	e.inTx(func(tx *store.Tx) error { return tx.SetStatistics(e.anna.ID, false) })
+	withHours := func(uid uint32) *screentimev1.LoginReport {
+		r := report(uid, "2026-12-29", 10)
+		r.Hours = []*screentimev1.HourUsage{{Hour: 9, Minutes: 10}}
+		return r
+	}
+
+	e.poll("desktop", withHours(1000), withHours(1001), withHours(1002))
+
+	for uid, want := range map[uint32]map[int]int{1000: {}, 1001: {9: 10}, 1002: {}} {
+		if diff := cmp.Diff(want, e.hourMinutes(uid, "2026-12-29")); diff != "" {
+			t.Errorf("hours of uid %d (-want +got):\n%s", uid, diff)
+		}
+	}
+}
