@@ -46,5 +46,20 @@ or, for release-style binaries with version information:
 goreleaser build --snapshot --clean
 ```
 
+## Releases
+
+Tag `vX.Y.Z` and push the tag. The release workflow runs the tests (`.github/workflows/tests.yaml`)
+and then goreleaser, which attaches to the GitHub release:
+
+- the `screentime-server` and `screentime-client` binaries for linux amd64 and arm64, as plain
+  files, as `.tar.gz` and as `.deb`;
+- `screentime-applet_X.Y.Z.plasmoid`: the Plasma applet, for `kpackagetool6 -t Plasma/Applet -i`;
+- `screentime-extras_X.Y.Z.tar.gz`: the systemd units, sysusers file, examples, docs and logo;
+- `screentime-X.Y.Z-deps.tar.xz`: the Go modules, which the Gentoo ebuild fetches;
+- `sha256sums.txt` for all of them.
+
+The Arch and Gentoo packages build from the source tarball GitHub makes for the tag. After
+tagging, run `updpkgsums` for the PKGBUILD and `ebuild ... manifest` for the ebuild.
+
 Built from [gentoomaniac/go-template](https://github.com/gentoomaniac/go-template): Kong CLI,
 zerolog, goreleaser and GitHub workflows.
