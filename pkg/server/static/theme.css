@@ -166,7 +166,8 @@ hr { border: 0; border-top: 1px solid var(--outline-variant); margin: 1rem 0; }
   align-items: center;
   justify-content: center;
   gap: .25rem;
-  min-inline-size: 3rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   color: var(--on-surface-variant);
   font-size: .75rem;
   font-weight: 500;
@@ -178,6 +179,7 @@ hr { border: 0; border-top: 1px solid var(--outline-variant); margin: 1rem 0; }
   align-items: center;
   justify-content: center;
   inline-size: 4rem;
+  max-inline-size: 100%;
   block-size: 2rem;
   padding: .25rem 1.25rem;
   box-sizing: border-box;
@@ -246,7 +248,7 @@ button:focus-visible, .button:focus-visible, summary:focus-visible { outline: 2p
 button.quiet, .button.quiet { background-color: transparent; color: var(--primary); box-shadow: none; border: 1px solid var(--outline); }
 button.text, .button.text { background-color: transparent; color: var(--primary); box-shadow: none; padding-inline: .75rem; }
 form.inline { display: inline; }
-fieldset { border: 1px solid var(--outline-variant); border-radius: .75rem; margin: .75rem 0; padding: .5rem 1rem; }
+fieldset { min-inline-size: 0; border: 1px solid var(--outline-variant); border-radius: .75rem; margin: .75rem 0; padding: .5rem 1rem; }
 legend { padding: 0 .5rem; color: var(--on-surface-variant); font-size: .875rem; }
 
 /* ---- Snackbar (Beer CSS positions it; its colours are the inverse tokens) ---- */
@@ -254,12 +256,12 @@ legend { padding: 0 .5rem; color: var(--on-surface-variant); font-size: .875rem;
 @media (min-width: 840px) { .snackbar { inset-block-end: 1.5rem; inset-inline-start: calc(50% + 2.5rem); } }
 
 /* ---- Overview ---- */
-.children { display: grid; gap: 1rem; margin: 1rem 0; }
+.children { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin: 1rem 0; }
 /* !important: Beer CSS gives every article after the first a top margin, which the grid gap replaces. */
 .children > article { margin: 0 !important; }
 @media (min-width: 840px) {
   .app:has(.children) { --content-width: 64rem; }
-  .children { grid-template-columns: 1fr 1fr; align-items: start; }
+  .children { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 .requests { background-color: var(--tertiary-container); color: var(--on-tertiary-container); }
 .requests a:not(.button), .requests button.text { color: inherit; }
@@ -271,7 +273,7 @@ legend { padding: 0 .5rem; color: var(--on-surface-variant); font-size: .875rem;
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .card-head h2 { margin: 0; }
 .child-card h2 a { color: inherit; text-decoration: none; }
-.child-time { display: flex; align-items: center; gap: 1rem; margin: .5rem 0; }
+.child-time { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: .5rem 0; }
 .ring { inline-size: 6.5rem; block-size: 6.5rem; flex: none; }
 .ring .track { fill: none; stroke: var(--surface-variant); stroke-width: 9; }
 .ring .progress { fill: none; stroke: var(--primary); stroke-width: 9; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
@@ -323,7 +325,7 @@ legend { padding: 0 .5rem; color: var(--on-surface-variant); font-size: .875rem;
 .chart .s4 { fill: var(--s4); } .chart .s5 { fill: var(--s5); } .chart .s6 { fill: var(--s6); } .chart .s7 { fill: var(--s7); }
 .ranges a { margin-right: .75rem; }
 .ranges a[aria-current] { font-weight: 600; color: inherit; text-decoration: none; }
-.chart-data { margin: .25rem 0 1rem; font-size: .85rem; }
+.chart-data { margin: .25rem 0 1rem; font-size: .85rem; overflow-x: auto; }
 .chart-data table { font-variant-numeric: tabular-nums; }
 .chart-empty { font-style: italic; }
 .ring-out .track { stroke: var(--error); stroke-opacity: .4; }
@@ -381,7 +383,9 @@ button.danger { background-color: var(--error); color: var(--on-error); }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 1rem;
+  padding: 0 .25rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   color: var(--on-surface-variant);
   font-weight: 500;
   text-decoration: none;
@@ -429,7 +433,7 @@ button.danger { background-color: var(--error); color: var(--on-error); }
 .rules-editor .day { margin-block: .5rem 1rem; }
 
 /* Day summaries: seven buttons in a row, one open day below. */
-.day-summaries { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; margin: 1rem 0 .5rem; }
+.day-summaries { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.25rem, 1fr)); gap: .25rem; margin: 1rem 0 .5rem; }
 .day-summary {
   display: flex;
   flex-direction: column;
