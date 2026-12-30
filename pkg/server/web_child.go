@@ -32,6 +32,8 @@ type childPage struct {
 	Grant    grantControls
 	// Statistics is whether history is kept for this child.
 	Statistics bool
+	// Graphs is the drawn history, only set where the page shows it.
+	Graphs *statsView
 	// Request is the child's pending request for more time, nil if none.
 	Request *requestView
 	Form    childForm
@@ -204,13 +206,28 @@ func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 	if !ok {
 		return
 	}
+	chosen, ok := statsRangeNamed(r.URL.Query().Get("range"))
+	if !ok {
+		http.Error(rw, "unknown range, want 7d, 30d, 90d or 1y", http.StatusBadRequest)
+		return
+	}
 	var data childPage
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		child, err := tx.ChildByID(id)
 		if err != nil {
 			return err
 		}
-		data, err = w.newChildPage(tx, child, csrf)
+		if data, err = w.newChildPage(tx, child, csrf); err != nil {
+			return err
+		}
+		if !child.Statistics {
+			return nil
+		}
+		today, err := time.Parse(time.DateOnly, data.BudgetDay)
+		if err != nil {
+			return err
+		}
+		data.Graphs, err = w.newStatsView(tx, child, today, chosen)
 		return err
 	})
 	if err != nil {

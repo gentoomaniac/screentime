@@ -30,7 +30,7 @@ const testPassword = "correct horse"
 // on Tuesday 2026-12-29 12:00 UTC with child Anna (120 minutes a day), a password set and nobody
 // logged in.
 type webEnv struct {
-	t     *testing.T
+	t     testing.TB
 	store *store.Store
 	web   *Web
 	mux   *http.ServeMux
@@ -45,7 +45,7 @@ type webEnv struct {
 	expectServerError bool
 }
 
-func newWebEnv(t *testing.T) *webEnv {
+func newWebEnv(t testing.TB) *webEnv {
 	t.Helper()
 	db, err := store.Open(":memory:")
 	if err != nil {

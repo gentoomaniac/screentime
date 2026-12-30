@@ -33,13 +33,29 @@
 <section>
 <h2>Statistics</h2>
 {{if .Statistics}}
+{{with .Graphs}}
+<p class="ranges">{{range .Ranges}}<a href="?range={{.Value}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</p>
+{{if .Empty}}
+<p class="chart-empty">Nothing was recorded in this range yet. Once the computers report use, the graphs appear here.</p>
+{{else}}
+<h3>Use per day</h3>
+{{.Daily}}
+<h3>Time of day</h3>
+{{.Heat}}
+<h3>Weekly and monthly totals</h3>
+{{.Weekly}}
+{{.Monthly}}
+<h3>Requests and grants</h3>
+{{.Requests}}
+{{end}}
+{{end}}
 <p>The history of this child's use is kept for the graphs. Turning it off deletes everything older than yesterday's budget day and keeps no use per hour.</p>
 <form method="post" action="/children/{{.ID}}/statistics" onsubmit="return confirm('Turn statistics off? The older history of this child is deleted.')">
 {{template "csrf" .}}
 <button name="statistics" value="off">Turn statistics off</button>
 </form>
 {{else}}
-<p>Statistics are off: only today's and the previous budget day's use is kept, as the limits need it.</p>
+<p>Statistics are off for this child, so there are no graphs: only today's and the previous budget day's use is kept, as the limits need it. Turn them on to start keeping the history again.</p>
 <form method="post" action="/children/{{.ID}}/statistics">
 {{template "csrf" .}}
 <button name="statistics" value="on">Turn statistics on</button>

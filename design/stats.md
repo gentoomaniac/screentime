@@ -84,3 +84,34 @@ type WeekGrants struct { WeekStart string; CountingMinutes, NotCountingMinutes i
 
 The time zone is the server's (`Web.location`). The grant history behind `GrantedPerWeek` is also
 readable as rows with `GrantHistory(childID)`.
+
+## How the graphs are drawn (T17 part 2)
+
+- **`pkg/server/charts`:** pure functions from plain data to a string of HTML, no library. Each
+  returns an inline `<svg>` and under it a collapsed `<details>` with the same numbers as a table.
+  The markup is built with `encoding/xml` escaping, so a computer name like `<script>&"'` is only
+  text. Golden files in `testdata/` pin the output (`go test ./pkg/server/charts -update`).
+- **Colours:** the SVG names only classes (`s0`..`s7` for series, `budget`, `overtime`, `heat`,
+  `approved`, `denied`, `pending`, ...); `layout.html` gives them colours as CSS variables, with a
+  dark set under `prefers-color-scheme`. Text and grid lines use `currentColor`. The heatmap is one
+  colour at a varying `fill-opacity`, so it works on both backgrounds.
+- **Tooltips:** every day, week and heatmap cell is a `<g>` with a `<title>` (exact values, as
+  h:mm) and a transparent rectangle over its whole column, so thin bars can be hovered. No
+  JavaScript. Each SVG has `role="img"` and an `aria-label` with a one-line summary.
+- **Axes:** minutes use tick steps that read as h:mm (up to 15 and 30 minutes, then 1, 2, 3, 4, 6,
+  12 hours, ...), at most five intervals; the axis ends on a tick at or above the data, so a
+  25-hour day just gets a taller axis. Day labels are thinned to what fits, and carry the year only
+  if the range crosses a new year.
+- **Totals trend:** a least-squares line through the totals of the whole weeks (or months). The
+  first and last period are often partial: they are drawn lighter and left out of the fit. With
+  fewer than two whole periods there is no trend line. The monthly chart appears when the range
+  touches two months or more.
+- **Page:** `?range=7d|30d|90d|1y` (default 30d, anything else is 400) are budget days ending
+  today. The graphs add about seven statements to a page view; weeks and months are derived in Go
+  from the usage rows. With nothing recorded in the range the graphs give way to a short note; with
+  statistics off there is only a note and the button to turn them on.
+- **Measured:** one year of use on three computers renders in about 16 ms (276 KB of HTML), see
+  `BenchmarkStatisticsOfAYear`; the aim is under 200 ms, the test only bounds it at 1 s.
+- **Colour meaning:** computer series use blues, purple, teal and amber, never green or red. Green,
+  red and amber mean approved, denied and pending requests, which also differ by fill (solid,
+  stripes, dashed outline). Granted minutes are blue, solid if they count and hatched if not.
