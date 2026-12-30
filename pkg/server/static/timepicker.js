@@ -16,10 +16,23 @@
   // The field being set and the button that opened the dialog, which gets the focus back.
   let target = null;
 
+  // The message is announced (it is an alert) and the fields it is about are marked invalid.
+  const setError = (message) => {
+    errorText.textContent = message ?? '';
+    errorText.hidden = message === null;
+    for (const field of [hourField, minuteField]) {
+      if (message === null) {
+        field.removeAttribute('aria-invalid');
+      } else {
+        field.setAttribute('aria-invalid', 'true');
+      }
+    }
+  };
+
   const show = (minutes) => {
     hourField.value = String(Math.floor(minutes / 60)).padStart(2, '0');
     minuteField.value = String(minutes % 60).padStart(2, '0');
-    errorText.hidden = true;
+    setError(null);
   };
 
   // What the two fields say, or null. A minute of one digit means 05.
@@ -98,8 +111,7 @@
     event.preventDefault();
     const minutes = read();
     if (minutes === null) {
-      errorText.textContent = `Enter a time from 00:00 to ${target.endOfDay ? '24:00' : '23:59'}.`;
-      errorText.hidden = false;
+      setError(`Enter a time from 00:00 to ${target.endOfDay ? '24:00' : '23:59'}.`);
       hourField.select();
       return;
     }
