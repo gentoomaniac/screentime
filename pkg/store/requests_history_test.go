@@ -73,12 +73,12 @@ func TestOfferedRequestsAreKeptByIdAndNeverComeBack(t *testing.T) {
 			t.Errorf("answering an older request: %v, %v; want false", ok, err)
 		}
 
-		// Rows older than 30 days go when the next request comes.
+		// Offering a request deletes nothing: the daily prune does that.
 		later := now.Add(31 * 24 * time.Hour)
 		offer(TimeRequest{ID: "h", SpanMinutes: 15, Made: later}, later)
 		var rows int
-		if err := tx.tx.QueryRow("SELECT COUNT(*) FROM requests").Scan(&rows); err != nil || rows != 1 {
-			t.Errorf("%d rows after 31 days, %v; want only the new one", rows, err)
+		if err := tx.tx.QueryRow("SELECT COUNT(*) FROM requests").Scan(&rows); err != nil || rows != 5 {
+			t.Errorf("%d rows after 31 days, %v; want all 5", rows, err)
 		}
 		return nil
 	})
@@ -120,7 +120,7 @@ func TestOnlyTheRequestRequestPicksCanBeAnswered(t *testing.T) {
 	}
 }
 
-func TestARequestOlderThanTheKeptOnesIsNotStored(t *testing.T) {
+func TestARequestOlderThanTheRetentionIsNotStored(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -133,19 +133,20 @@ func TestARequestOlderThanTheKeptOnesIsNotStored(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		old := TimeRequest{ID: "old", SpanMinutes: 15, Made: now.Add(-requestsKept - time.Millisecond)}
+		year := 365 * 24 * time.Hour
+		old := TimeRequest{ID: "old", SpanMinutes: 15, Made: now.Add(-year - time.Millisecond)}
 		if err := tx.OfferRequest(anna.ID, old, now); err != nil {
 			return err
 		}
 		if _, found, err := tx.Request(anna.ID, now); err != nil || found {
-			t.Errorf("a request older than 30 days: found %v, %v; want none", found, err)
+			t.Errorf("a request older than the retention: found %v, %v; want none", found, err)
 		}
-		edge := TimeRequest{ID: "edge", SpanMinutes: 15, Made: now.Add(-requestsKept)}
+		edge := TimeRequest{ID: "edge", SpanMinutes: 15, Made: now.Add(-year)}
 		if err := tx.OfferRequest(anna.ID, edge, now); err != nil {
 			return err
 		}
 		if got, found, err := tx.Request(anna.ID, now); err != nil || !found || got.ID != "edge" {
-			t.Errorf("a request exactly 30 days old: %+v, found %v, %v; want it kept", got, found, err)
+			t.Errorf("a request exactly as old as the retention: %+v, found %v, %v; want it kept", got, found, err)
 		}
 		return nil
 	})

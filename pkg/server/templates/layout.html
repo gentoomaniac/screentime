@@ -59,6 +59,7 @@ code { word-break: break-all; }
 {{if .LoggedIn}}<nav>
 <a href="/">Overview</a>
 <a href="/computers">Computers</a>
+<a href="/settings">Settings</a>
 <form method="post" action="/logout">{{template "csrf" .}}<button>Log out</button></form>
 </nav>{{end}}
 <h1>{{.Title}}</h1>

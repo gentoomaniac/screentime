@@ -21,9 +21,6 @@ const (
 // that was offline can still tell its user. After that it is as good as gone.
 const answeredRequestKept = 24 * time.Hour
 
-// requestsKept is how long a request stays in the table, answered or not.
-const requestsKept = 30 * 24 * time.Hour
-
 // TimeRequest is a child's ask for more time (design/applet.md). The table keeps every request
 // of a child by its id; the current one is the newest.
 type TimeRequest struct {
@@ -45,20 +42,20 @@ type TimeRequest struct {
 // OfferRequest stores a request a client reported, unless the child's requests already have its
 // id, whatever their state: a computer that keeps reporting a request another login has since
 // replaced, or one that was answered, changes nothing. A time in the future is cut to now once, on
-// first receipt, so a wrong clock can't keep later requests from being the newest. Requests older
-// than 30 days are deleted, and one that old is not stored again: a client that was offline for
-// that long would otherwise bring it back after the delete.
+// first receipt, so a wrong clock can't keep later requests from being the newest. A request older
+// than the retention is not stored: the daily prune would delete it, and a client that was
+// offline for that long would bring it back.
 func (tx *Tx) OfferRequest(childID int64, request TimeRequest, now time.Time) error {
 	made := min(request.Made.UnixMilli(), now.UnixMilli())
-	oldest := now.Add(-requestsKept).UnixMilli()
-	if _, err := tx.tx.ExecContext(tx.ctx, "DELETE FROM requests WHERE child_id = ? AND made < ?", childID, oldest); err != nil {
+	retention, err := tx.Retention()
+	if err != nil {
 		return err
 	}
-	if made < oldest {
+	if oldest, kept := retention.Cutoff(now); kept && made < oldest.UnixMilli() {
 		log.Debug().Int64("child", childID).Str("request", request.ID).Msg("ignoring a request older than the kept ones")
 		return nil
 	}
-	_, err := tx.tx.ExecContext(tx.ctx, `
+	_, err = tx.tx.ExecContext(tx.ctx, `
 		INSERT OR IGNORE INTO requests (child_id, id, span_minutes, note, made, state, granted_minutes, answered)
 		VALUES (?, ?, ?, ?, ?, ?, 0, NULL)`,
 		childID, request.ID, request.SpanMinutes, request.Note, made, RequestPending)

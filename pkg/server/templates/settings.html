@@ -1,0 +1,13 @@
+{{define "content"}}
+{{if .Saved}}<p class="on">Saved.</p>{{end}}
+<section>
+<h2>History</h2>
+<form method="post" action="/settings">
+{{template "csrf" .}}
+<p>How long the statistics keep used minutes, grants and requests. Older history is deleted once a day. What the limits need today is never deleted.</p>
+{{range .Retentions}}<label><input type="radio" name="retention" value="{{.Value}}"{{if .Chosen}} checked{{end}}> {{.Label}}</label>
+{{end}}
+<p><button>Save</button></p>
+</form>
+</section>
+{{end}}

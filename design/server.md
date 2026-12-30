@@ -98,9 +98,15 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
   time, cut to the time of first receipt once (so a wrong clock can't keep later requests from
   being the newest). The child's current request is the newest row; only it can be approved or
   denied. It is sent back with the answer while pending, and for one day after being answered (the
-  client may have been offline). Rows are deleted after 30 days (a setting later, T17). A report
+  client may have been offline). Rows older than the retention (below) are deleted, and one that old is not stored again. A report
   with an invalid request (id, span, note, invalid UTF-8) is refused as a whole, like a bad budget
   day.
+- **Retention** (T17): a setting on the Settings page, in `settings`: 90 days, 1 year (default), 2
+  years or forever. Once at start and every 24 hours the server deletes, per child, what is older
+  than that: usage, overtime, hourly use, extra minutes, grant history and requests. The
+  shortest retention is far longer than the current and previous budget day and a running grant
+  (which ends after now), so what enforcement needs is never deleted. Requests still in use stay
+  whatever their age: the one the child's answer shows (pending, or answered less than 24 hours ago).
 - **Pending commands:** one row per login of the child when a command is made; the row is deleted
   when handed out to that login's computer, in the same transaction as the Poll answer.
 

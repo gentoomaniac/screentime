@@ -175,6 +175,7 @@ type dump struct {
 	Requests map[string]store.TimeRequest
 	// Overtime is the minutes used while not allowed, by child name and budget day.
 	Overtime     map[string]map[string]int
+	Retention    store.Retention
 	PasswordHash string
 }
 
@@ -225,6 +226,9 @@ func (e *webEnv) dump() dump {
 			if found {
 				d.Requests[child.Name] = request
 			}
+		}
+		if d.Retention, err = tx.Retention(); err != nil {
+			return err
 		}
 		d.PasswordHash, err = tx.PasswordHash()
 		return err
