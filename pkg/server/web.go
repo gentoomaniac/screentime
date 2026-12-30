@@ -202,7 +202,9 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 // redirects too.
 func setSecurityHeaders(header http.Header) {
 	header.Set("Content-Security-Policy", contentSecurityPolicy)
-	header.Set("Referrer-Policy", "no-referrer")
+	// Not no-referrer: with it browsers send "Origin: null" on form posts, which refusePostFromElsewhere
+	// rightly refuses. Nothing links out, so same-origin leaks no more.
+	header.Set("Referrer-Policy", "same-origin")
 	header.Set("X-Frame-Options", "DENY")
 	header.Set("X-Content-Type-Options", "nosniff")
 }

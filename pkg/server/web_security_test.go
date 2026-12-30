@@ -11,7 +11,7 @@ func TestEveryAnswerCarriesTheSecurityHeaders(t *testing.T) {
 	e.logIn()
 	want := map[string]string{
 		"Content-Security-Policy": contentSecurityPolicy,
-		"Referrer-Policy":         "no-referrer",
+		"Referrer-Policy":         "same-origin",
 		"X-Frame-Options":         "DENY",
 	}
 	// A page, an error and the static files.
