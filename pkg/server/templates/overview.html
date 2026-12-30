@@ -17,7 +17,7 @@
 {{if .Children}}<div class="children">{{end}}
 {{range .Children}}
 <article class="child-card" aria-labelledby="child-{{.ID}}">
-<header><h2 id="child-{{.ID}}"><a href="/children/{{.ID}}">{{.Name}}</a></h2></header>
+<header class="card-head"><h2 id="child-{{.ID}}"><a href="/children/{{.ID}}">{{.Name}}</a></h2>{{template "child-menu" .Grant}}</header>
 <div class="child-time">
 <svg class="ring ring-{{.State}}" viewBox="0 0 100 100" role="img" aria-label="{{.Left}} minutes left">
 <circle class="track" cx="50" cy="50" r="42"/>

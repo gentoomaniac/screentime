@@ -2,7 +2,7 @@
 {{if .Errors}}<div class="error"><p>Not saved:</p><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 
 <section>
-<h2>Today</h2>
+<div class="card-head"><h2>Today</h2>{{template "child-menu" .Grant}}</div>
 {{template "request" .Request}}
 <p>Budget day {{.BudgetDay}}: {{.Left}} min left on the shared budget.</p>
 {{template "grant" .Grant}}
@@ -12,14 +12,6 @@
 </p>
 {{template "minutes-dialog" .Grant}}
 {{template "unlock-dialog" .Grant}}
-<p>
-<button type="button" data-opens="lock-{{.ID}}">Lock now…</button>
-<button type="button" data-opens="logout-{{.ID}}">Log out now…</button>
-</p>
-{{template "confirm" (args "ID" (printf "lock-%d" .ID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ID) "Name" "command" "Value" "lock"
-  "Title" (printf "Lock %s now?" .Name) "Text" "A one-off command, delivered when the computer next checks in." "Button" "Lock now")}}
-{{template "confirm" (args "ID" (printf "logout-%d" .ID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ID) "Name" "command" "Value" "logout"
-  "Title" (printf "Log out %s everywhere?" .Name) "Text" (printf "Ends all of %s's sessions on every computer; unsaved work is lost. A one-off command, delivered when the computer next checks in." .Name) "Button" "Log out")}}
 </section>
 
 {{if .Overtime}}
@@ -64,7 +56,7 @@
 {{end}}
 </section>
 
-<section>
+<section id="rules">
 <h2>Rules</h2>
 <form method="post" action="/children/{{.ID}}">
 {{template "csrf" .}}

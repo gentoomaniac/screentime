@@ -76,7 +76,15 @@ Charts keep their non-colour patterns.
    `<body>`). Add minutes and Unlock… still use the child page's form and the preset buttons
    (Unlock… is a `<details>`) until phase 2.
 2. **Decisions:** request review form from push, Unlock and Add minutes as dialogs, ⋮ menus,
-   confirmation dialogs.
+   confirmation dialogs. **Done (T22):** the review is its own page at the push URL
+   (`/children/<id>?approve=<request>`), not a dialog; Unlock and Add minutes are native
+   `<dialog>`s opened with `showModal()` by `dialogs.js` (focus trap, Escape and focus return come
+   from the browser plus a few lines), `forms.js` shows the end time of the chosen span (the server
+   computes all of them) and the "adds no time" warning; the ⋮ menu (`menu.js`) is a menu button
+   with arrow keys, Home/End, Escape, Tab and click-outside, no type-ahead; confirmations are one
+   `confirm` template, no `confirm()` and no inline script anywhere. Beer CSS's dialog and menu
+   transitions delay `visibility`, which keeps a freshly opened dialog or menu from taking the focus,
+   so theme.css lets only opacity and transform transition.
 3. **Child tabs and rules editor:** Today / Rules / Statistics, the time picker, structured windows,
    24:00, copy day.
 4. **Polish:** accessibility pass (keyboard, TalkBack, 200 % zoom), payload check, concurrent

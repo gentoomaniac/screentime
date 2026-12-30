@@ -65,6 +65,19 @@ and takes ID, CSRF, Action, Title, Text, Button and, if the POST needs one, Name
 </div>
 </form>
 </dialog>{{end}}
+{{/* The overflow menu of a child: the rarer actions, and the dialogs two of them open. */}}
+{{define "child-menu"}}<div class="menu-wrap" data-menu data-ui>
+<button type="button" class="circle transparent" id="menu-button-{{.ChildID}}" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-{{.ChildID}}" aria-label="More actions for {{.ChildName}}">{{template "icon" "more_vert"}}</button>
+<menu class="no-wrap" role="menu" id="menu-{{.ChildID}}" aria-labelledby="menu-button-{{.ChildID}}">
+<li role="none"><a role="menuitem" tabindex="-1" href="/children/{{.ChildID}}#rules">Edit rules</a></li>
+<li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="lock-{{.ChildID}}">Lock now…</button></li>
+<li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="logout-{{.ChildID}}">Log out all sessions…</button></li>
+</menu>
+</div>
+{{template "confirm" (args "ID" (printf "lock-%d" .ChildID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ChildID) "Name" "command" "Value" "lock"
+  "Title" (printf "Lock %s now?" .ChildName) "Text" "A one-off command, delivered when the computer next checks in." "Button" "Lock now")}}
+{{template "confirm" (args "ID" (printf "logout-%d" .ChildID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ChildID) "Name" "command" "Value" "logout"
+  "Title" (printf "Log out %s everywhere?" .ChildName) "Text" (printf "Ends all of %s's sessions on every computer; unsaved work is lost. A one-off command, delivered when the computer next checks in." .ChildName) "Button" "Log out")}}{{end}}
 {{define "icon"}}<svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/static/icons.svg#{{.}}"></use></svg>{{end}}
 {{define "layout"}}<!doctype html>
 <html lang="en">
@@ -95,6 +108,7 @@ and takes ID, CSRF, Action, Title, Text, Button and, if the POST needs one, Name
 {{with .Flash}}<div class="snackbar" id="snackbar" role="status">{{.}}</div>
 {{end}}<script src="/static/app.js" defer></script>
 <script src="/static/dialogs.js" defer></script>
+<script src="/static/menu.js" defer></script>
 <script src="/static/forms.js" defer></script>
 </body>
 </html>{{end}}
