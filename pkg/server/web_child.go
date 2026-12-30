@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -39,7 +40,9 @@ func childTabPath(id int64, tab string) string {
 type childPage struct {
 	page
 	// Tab is the tab shown: today, rules or statistics.
-	Tab       string
+	Tab string
+	// Zone is the server's time zone, which every time of the rules is in.
+	Zone      string
 	ID        int64
 	Name      string
 	BudgetDay string
@@ -75,11 +78,24 @@ type childForm struct {
 	Days                  []dayForm
 }
 
+// The choices for when a day's allowed windows apply: all day, or only the windows listed.
+const (
+	allowedAllDay  = "all"
+	allowedWindows = "selected"
+)
+
 type dayForm struct {
-	Index                   int // the weekday as time.Weekday counts it
-	Name                    string
-	Budget, Allowed, Denied string
+	Index  int // the weekday as time.Weekday counts it
+	Name   string
+	Budget string
+	// AllowedMode is allowedAllDay or allowedWindows; Allowed holds the windows of the second.
+	AllowedMode string
+	Allowed     []windowForm
+	Denied      []windowForm
 }
+
+// windowForm is a window as typed: the clock times of its start and end.
+type windowForm struct{ Start, End string }
 
 func formOfChild(child store.Child) childForm {
 	form := childForm{
@@ -89,15 +105,28 @@ func formOfChild(child store.Child) childForm {
 		LogoutAfterGrace: child.LogoutAfterGrace,
 	}
 	for _, weekday := range weekdayOrder {
-		form.Days = append(form.Days, dayForm{
-			Index:   int(weekday),
-			Name:    weekday.String(),
-			Budget:  strconv.Itoa(child.Rules.BudgetMinutes[weekday]),
-			Allowed: formatWindows(child.Rules.Allowed[weekday]),
-			Denied:  formatWindows(child.Rules.Denied[weekday]),
-		})
+		day := dayForm{
+			Index:       int(weekday),
+			Name:        weekday.String(),
+			Budget:      strconv.Itoa(child.Rules.BudgetMinutes[weekday]),
+			AllowedMode: allowedAllDay,
+			Allowed:     windowFormsOf(child.Rules.Allowed[weekday]),
+			Denied:      windowFormsOf(child.Rules.Denied[weekday]),
+		}
+		if len(day.Allowed) > 0 {
+			day.AllowedMode = allowedWindows
+		}
+		form.Days = append(form.Days, day)
 	}
 	return form
+}
+
+func windowFormsOf(windows []rules.Window) []windowForm {
+	forms := make([]windowForm, len(windows))
+	for i, window := range windows {
+		forms[i] = windowForm{Start: formatClock(window.Start), End: formatClock(window.End)}
+	}
+	return forms
 }
 
 func joinInts(numbers []int) string {
@@ -156,12 +185,14 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 	child.LogoutAfterGrace = form.LogoutAfterGrace
 
 	for _, weekday := range weekdayOrder {
+		// The windows are rows of two fields, posted as two lists of the same length.
 		day := dayForm{
-			Index:   int(weekday),
-			Name:    weekday.String(),
-			Budget:  r.PostFormValue(fmt.Sprintf("budget-%d", weekday)),
-			Allowed: r.PostFormValue(fmt.Sprintf("allowed-%d", weekday)),
-			Denied:  r.PostFormValue(fmt.Sprintf("denied-%d", weekday)),
+			Index:       int(weekday),
+			Name:        weekday.String(),
+			Budget:      r.PostFormValue(fmt.Sprintf("budget-%d", weekday)),
+			AllowedMode: r.PostFormValue(fmt.Sprintf("allowed-mode-%d", weekday)),
+			Allowed:     zipWindowForms(r.PostForm[fmt.Sprintf("allowed-start-%d", weekday)], r.PostForm[fmt.Sprintf("allowed-end-%d", weekday)]),
+			Denied:      zipWindowForms(r.PostForm[fmt.Sprintf("denied-start-%d", weekday)], r.PostForm[fmt.Sprintf("denied-end-%d", weekday)]),
 		}
 		form.Days = append(form.Days, day)
 
@@ -170,10 +201,19 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 		} else {
 			child.Rules.BudgetMinutes[weekday] = minutes
 		}
-		if windows, err := parseWindows(day.Allowed); err != nil {
-			complain(day.Name+" allowed", err)
-		} else {
-			child.Rules.Allowed[weekday] = windows
+		switch day.AllowedMode {
+		case allowedAllDay:
+			child.Rules.Allowed[weekday] = nil
+		case allowedWindows:
+			if windows, err := parseWindows(day.Allowed); err != nil {
+				complain(day.Name+" allowed", err)
+			} else if len(windows) == 0 {
+				complain(day.Name+" allowed", errors.New("Selected windows needs at least one window; choose All day to allow the whole day"))
+			} else {
+				child.Rules.Allowed[weekday] = windows
+			}
+		default:
+			complain(day.Name+" allowed", errors.New("choose All day or Selected windows"))
 		}
 		if windows, err := parseWindows(day.Denied); err != nil {
 			complain(day.Name+" denied", err)
@@ -212,6 +252,7 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 	return childPage{
 		page:       w.loggedInPage(r, "overview", child.Name, csrf),
 		Tab:        tab,
+		Zone:       w.location.String(),
 		ID:         child.ID,
 		Name:       child.Name,
 		BudgetDay:  status.BudgetDay,

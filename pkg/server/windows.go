@@ -8,29 +8,39 @@ import (
 	"github.com/gentoomaniac/screentime/pkg/rules"
 )
 
-// parseWindows reads time windows written as "09:00-11:00, 15:00-17:00". An end of 24:00 is the
-// end of the day. Empty text means no windows.
-func parseWindows(text string) ([]rules.Window, error) {
-	if strings.TrimSpace(text) == "" {
-		return nil, nil
+// zipWindowForms pairs the posted starts with the posted ends. A form that sends one list shorter
+// than the other has the missing times empty, which parseWindows then refuses.
+func zipWindowForms(starts, ends []string) []windowForm {
+	forms := make([]windowForm, max(len(starts), len(ends)))
+	for i := range forms {
+		if i < len(starts) {
+			forms[i].Start = starts[i]
+		}
+		if i < len(ends) {
+			forms[i].End = ends[i]
+		}
 	}
+	return forms
+}
+
+// parseWindows reads windows from their start and end times. A row with both empty is an unused
+// row of the editor and is skipped. An end of 24:00 is the end of the day.
+func parseWindows(forms []windowForm) ([]rules.Window, error) {
 	var windows []rules.Window
-	for _, part := range strings.Split(text, ",") {
-		part = strings.TrimSpace(part)
-		startText, endText, found := strings.Cut(part, "-")
-		if !found {
-			return nil, fmt.Errorf("%q: want HH:MM-HH:MM, like 09:00-11:00", part)
+	for _, form := range forms {
+		if strings.TrimSpace(form.Start) == "" && strings.TrimSpace(form.End) == "" {
+			continue
 		}
-		start, err := parseClock(startText)
+		start, err := parseClock(form.Start)
 		if err != nil {
-			return nil, fmt.Errorf("%q: %w", part, err)
+			return nil, err
 		}
-		end, err := parseClock(endText)
+		end, err := parseClock(form.End)
 		if err != nil {
-			return nil, fmt.Errorf("%q: %w", part, err)
+			return nil, err
 		}
 		if start >= end {
-			return nil, fmt.Errorf("%q: the start must be before the end (a window does not cross midnight; use 22:00-24:00 and 00:00-01:00)", part)
+			return nil, fmt.Errorf("%s-%s: the start must be before the end (a window does not cross midnight; use 22:00-24:00 and 00:00-01:00)", formatClock(start), formatClock(end))
 		}
 		windows = append(windows, rules.Window{Start: start, End: end})
 	}
@@ -57,14 +67,6 @@ func parseClock(text string) (int, error) {
 
 func isDigits(text string, minLength, maxLength int) bool {
 	return len(text) >= minLength && len(text) <= maxLength && strings.Trim(text, "0123456789") == ""
-}
-
-func formatWindows(windows []rules.Window) string {
-	parts := make([]string, len(windows))
-	for i, w := range windows {
-		parts[i] = formatClock(w.Start) + "-" + formatClock(w.End)
-	}
-	return strings.Join(parts, ", ")
 }
 
 func formatClock(minute int) string {

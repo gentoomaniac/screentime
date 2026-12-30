@@ -20,10 +20,21 @@ func annasForm() url.Values {
 	form := url.Values{"reset": {"00:00"}, "warning": {"10, 2"}, "grace": {"10"}}
 	for day := range 7 {
 		form.Set(fmt.Sprintf("budget-%d", day), "120")
-		form.Set(fmt.Sprintf("allowed-%d", day), "")
-		form.Set(fmt.Sprintf("denied-%d", day), "")
+		form.Set(fmt.Sprintf("allowed-mode-%d", day), "all")
 	}
 	return form
+}
+
+// setWindows posts the windows of one day the way the editor does: a list of starts and a list of
+// ends, "allowed" or "denied", the rows given as "09:00-11:00".
+func setWindows(form url.Values, kind string, day int, rows ...string) {
+	starts, ends := []string{}, []string{}
+	for _, row := range rows {
+		start, end, _ := strings.Cut(row, "-")
+		starts, ends = append(starts, start), append(ends, end)
+	}
+	form[fmt.Sprintf("%s-start-%d", kind, day)] = starts
+	form[fmt.Sprintf("%s-end-%d", kind, day)] = ends
 }
 
 func (e *webEnv) childPath() string { return fmt.Sprintf("/children/%d", e.anna.ID) }
@@ -44,8 +55,11 @@ func TestEditChildStoresTheRules(t *testing.T) {
 	form.Set("logout", "1")
 	form.Set("budget-1", "90")  // Monday
 	form.Set("budget-0", "180") // Sunday
-	form.Set("allowed-1", "09:00-11:00, 15:00-17:00")
-	form.Set("denied-6", "00:00-07:30")
+	form.Set("allowed-mode-1", "selected")
+	setWindows(form, "allowed", 1, "09:00-11:00", "15:00-17:00")
+	form.Set("allowed-mode-3", "selected")
+	setWindows(form, "allowed", 3, "16:00-24:00") // Wednesday until the end of the day
+	setWindows(form, "denied", 6, "00:00-07:30", "-")
 	wantRedirect(t, e.post(e.childPath(), form), e.rulesPath())
 
 	want := before
@@ -54,7 +68,7 @@ func TestEditChildStoresTheRules(t *testing.T) {
 	rulesWant.Rules = rules.RuleSet{
 		ResetMinute:   4*60 + 30,
 		BudgetMinutes: []int{180, 90, 120, 120, 120, 120, 120},
-		Allowed:       [][]rules.Window{nil, {{Start: 540, End: 660}, {Start: 900, End: 1020}}, nil, nil, nil, nil, nil},
+		Allowed:       [][]rules.Window{nil, {{Start: 540, End: 660}, {Start: 900, End: 1020}}, nil, {{Start: 960, End: 1440}}, nil, nil, nil},
 		Denied:        [][]rules.Window{nil, nil, nil, nil, nil, nil, {{Start: 0, End: 450}}},
 	}
 	rulesWant.WarningMinutes = []int{15, 5, 1}
@@ -69,13 +83,20 @@ func TestEditChildShowsWhatIsStored(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
 	form := annasForm()
-	form.Set("allowed-3", "09:00-11:00") // Wednesday
+	form.Set("allowed-mode-3", "selected") // Wednesday
+	setWindows(form, "allowed", 3, "09:00-11:00", "16:00-24:00")
+	setWindows(form, "denied", 5, "12:00-12:30")
 	form.Set("reset", "04:00")
 	e.post(e.childPath(), form)
 
 	page := e.get(e.rulesPath()).Body.String()
 	for _, want := range []string{
-		`name="allowed-3" value="09:00-11:00"`, `name="reset" value="04:00"`, `name="budget-1" min="0" max="1440" value="120"`,
+		`name="allowed-mode-3" value="selected" checked`, `name="allowed-mode-2" value="all" checked`,
+		`name="allowed-start-3" value="09:00"`, `name="allowed-end-3" value="11:00"`,
+		`name="allowed-start-3" value="16:00"`, `name="allowed-end-3" value="24:00"`,
+		`name="denied-start-5" value="12:00"`, `name="denied-end-5" value="12:30"`,
+		`Budget day starts <strong data-reset-text>04:00</strong>`, `the server's time zone, UTC`,
+		`name="reset" value="04:00"`, `name="budget-1" min="0" max="1440" value="120"`,
 		`name="warning" value="10, 2"`, `name="grace" min="0" max="1440" value="10"`,
 	} {
 		if !strings.Contains(page, want) {
@@ -108,18 +129,35 @@ func TestEditChildLogoutCheckboxIsShownAndTurnedOff(t *testing.T) {
 
 func TestEditChildRefusesMistakesAndShowsThemWithWhatWasTyped(t *testing.T) {
 	for name, test := range map[string]struct {
-		field, value string
-		wantMessage  string
+		edit        func(form url.Values)
+		wantMessage string
 	}{
-		"bad window":        {"allowed-1", "9 to 11", `Monday allowed: "9 to 11": want HH:MM-HH:MM`},
-		"backwards window":  {"denied-0", "11:00-09:00", `Sunday denied: "11:00-09:00": the start must be before the end`},
-		"bad reset":         {"reset", "4am", `Reset time: "4am" is not a time like 09:30`},
-		"reset at 24:00":    {"reset", "24:00", `Reset time: "24:00" is not before 24:00`},
-		"budget too big":    {"budget-2", "1441", `Tuesday budget: "1441" is not a whole number of minutes from 0 to 1440`},
-		"negative budget":   {"budget-2", "-5", `Tuesday budget: "-5" is not a whole number`},
-		"budget not number": {"budget-2", "lots", `Tuesday budget: "lots" is not a whole number`},
-		"bad warning":       {"warning", "10, soon", `Warning minutes: "soon" is not a whole number`},
-		"bad grace":         {"grace", "-1", `Grace minutes: "-1" is not a whole number`},
+		"bad window": {func(f url.Values) {
+			f.Set("allowed-mode-1", "selected")
+			setWindows(f, "allowed", 1, "9 to 11-12:00")
+		}, `Monday allowed: "9 to 11" is not a time like 09:30`},
+		"window without end": {func(f url.Values) { setWindows(f, "denied", 0, "09:00-") }, `Sunday denied: "" is not a time like 09:30`},
+		"backwards window":   {func(f url.Values) { setWindows(f, "denied", 0, "11:00-09:00") }, `Sunday denied: 11:00-09:00: the start must be before the end`},
+		"window past 24:00":  {func(f url.Values) { setWindows(f, "denied", 0, "23:00-24:01") }, `Sunday denied: "24:01" is after 24:00`},
+		"starts at 24:00":    {func(f url.Values) { setWindows(f, "denied", 0, "24:00-24:00") }, `Sunday denied: 24:00-24:00: the start must be before the end`},
+		"selected without windows": {func(f url.Values) {
+			f.Set("allowed-mode-3", "selected")
+			setWindows(f, "allowed", 3, "-") // an unused row
+		}, `Wednesday allowed: Selected windows needs at least one window`},
+		"selected with no rows at all": {func(f url.Values) { f.Set("allowed-mode-3", "selected") }, `Wednesday allowed: Selected windows needs at least one window`},
+		"no mode":                      {func(f url.Values) { f.Del("allowed-mode-3") }, `Wednesday allowed: choose All day or Selected windows`},
+		"unknown mode":                 {func(f url.Values) { f.Set("allowed-mode-3", "sometimes") }, `Wednesday allowed: choose All day or Selected windows`},
+		"unpaired window": {func(f url.Values) {
+			f["denied-start-0"] = []string{"09:00", "10:00"}
+			f["denied-end-0"] = []string{"09:30"}
+		}, `Sunday denied: "" is not a time like 09:30`},
+		"bad reset":         {func(f url.Values) { f.Set("reset", "4am") }, `Reset time: "4am" is not a time like 09:30`},
+		"reset at 24:00":    {func(f url.Values) { f.Set("reset", "24:00") }, `Reset time: "24:00" is not before 24:00`},
+		"budget too big":    {func(f url.Values) { f.Set("budget-2", "1441") }, `Tuesday budget: "1441" is not a whole number of minutes from 0 to 1440`},
+		"negative budget":   {func(f url.Values) { f.Set("budget-2", "-5") }, `Tuesday budget: "-5" is not a whole number`},
+		"budget not number": {func(f url.Values) { f.Set("budget-2", "lots") }, `Tuesday budget: "lots" is not a whole number`},
+		"bad warning":       {func(f url.Values) { f.Set("warning", "10, soon") }, `Warning minutes: "soon" is not a whole number`},
+		"bad grace":         {func(f url.Values) { f.Set("grace", "-1") }, `Grace minutes: "-1" is not a whole number`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newWebEnv(t)
@@ -127,7 +165,7 @@ func TestEditChildRefusesMistakesAndShowsThemWithWhatWasTyped(t *testing.T) {
 			before := e.dump()
 			form := annasForm()
 			form.Set("budget-6", "77") // a valid change next to the mistake must not be stored either
-			form.Set(test.field, test.value)
+			test.edit(form)
 
 			rec := e.post(e.childPath(), form)
 			page := rec.Body.String()
@@ -141,6 +179,31 @@ func TestEditChildRefusesMistakesAndShowsThemWithWhatWasTyped(t *testing.T) {
 				t.Errorf("store changed (-before +after):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestEditChildKeepsTheWindowsTypedOnAMistake(t *testing.T) {
+	e := newWebEnv(t)
+	e.logIn()
+	form := annasForm()
+	form.Set("allowed-mode-1", "selected")
+	setWindows(form, "allowed", 1, "09:00-11:00", "15:00-1700")
+	setWindows(form, "denied", 1, "12:00-12:30")
+	form.Set("allowed-mode-2", "selected")
+	setWindows(form, "allowed", 2, "-")
+
+	page := e.post(e.childPath(), form).Body.String()
+
+	for _, want := range []string{
+		`name="allowed-mode-1" value="selected" checked`,
+		`name="allowed-start-1" value="09:00"`, `name="allowed-end-1" value="11:00"`,
+		`name="allowed-start-1" value="15:00"`, `name="allowed-end-1" value="1700"`,
+		`name="denied-start-1" value="12:00"`, `name="denied-end-1" value="12:30"`,
+		`name="allowed-mode-2" value="selected" checked`, `name="allowed-mode-0" value="all" checked`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the refused form does not come back with %q:\n%s", want, page)
+		}
 	}
 }
 
