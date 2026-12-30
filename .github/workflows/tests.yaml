@@ -7,9 +7,11 @@ on:
       - "**"
     tags:
       - "!v*"
+  # The release workflow runs the same tests before it publishes.
+  workflow_call:
 
 jobs:
-  tests:
+  go:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,5 +38,78 @@ jobs:
       - name: Go Build
         run: go build ./cmd/...
 
+      # The race detector run includes the plain tests.
       - name: Go Test
-        run: go test ./...
+        run: go test -race ./...
+
+      # protoc is pinned to the version in the header of the committed .pb.go files
+      # ("protoc v6.31.1" is release 31.1), so the generated code only differs when
+      # a .proto file or a plugin version in go.mod changed without regenerating.
+      - name: Install protoc
+        env:
+          PROTOC_VERSION: "31.1"
+          PROTOC_SHA256: 96553041f1a91ea0efee963cb16f462f5985b4d65365f3907414c360044d8065
+        run: |-
+          zip="protoc-${PROTOC_VERSION}-linux-x86_64.zip"
+          curl -fsSLO "https://github.com/protocolbuffers/protobuf/releases/download/v${PROTOC_VERSION}/${zip}"
+          echo "${PROTOC_SHA256}  ${zip}" | sha256sum -c -
+          unzip -q "${zip}" -d "${RUNNER_TEMP}/protoc"
+          echo "${RUNNER_TEMP}/protoc/bin" >> "${GITHUB_PATH}"
+
+      - name: Generated code is up to date
+        run: |-
+          go generate ./pkg/api
+          git add --intent-to-add pkg/api
+          git diff --exit-code pkg/api
+
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # PKGBUILD, .install and ebuilds are bash, but without a shebang. Their variables
+      # are used by makepkg and portage, not in the file (SC2034, SC2154); makepkg
+      # runs build() and package() in a directory it made (SC2164).
+      - name: Syntax and shellcheck
+        run: |-
+          files=(packaging/arch/PKGBUILD packaging/arch/screentime.install)
+          while IFS= read -r ebuild; do files+=("${ebuild}"); done < <(find packaging/gentoo -name '*.ebuild')
+          for f in "${files[@]}"; do bash -n "${f}"; done
+          shellcheck --shell=bash --exclude=SC2034,SC2154,SC2164 "${files[@]}"
+          shellcheck scripts/*.sh
+
+      # The units point at /usr/bin, where the binaries are not yet: verify copies that
+      # point at the freshly built ones.
+      - name: Systemd units
+        run: |-
+          bin="${RUNNER_TEMP}/bin"
+          mkdir -p "${bin}"
+          go build -o "${bin}" ./cmd/...
+          for unit in packaging/systemd/*.service; do
+            sed "s#/usr/bin/#${bin}/#" "${unit}" > "${RUNNER_TEMP}/$(basename "${unit}")"
+          done
+          systemd-analyze verify "${RUNNER_TEMP}"/*.service
+
+  applet:
+    runs-on: ubuntu-latest
+    # Arch has Qt 6 QuickTest in one package; on ubuntu-latest the qmltestrunner
+    # and QML modules are split over several apt packages. The tests only load
+    # logic.js, so Kirigami and Plasma are not needed.
+    container: archlinux:latest
+    steps:
+      - name: Install Qt 6
+        run: pacman -Syu --noconfirm git qt6-declarative
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: QML tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: $(command -v qmltestrunner6 || echo /usr/lib/qt6/bin/qmltestrunner) -input applet/tests
