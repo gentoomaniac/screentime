@@ -42,5 +42,5 @@ package() {
 
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/examples" packaging/examples/*
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/install.md docs/pam.md
-  # There is no LICENSE file in the repository yet (goreleaser says MIT): install it here once there is.
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

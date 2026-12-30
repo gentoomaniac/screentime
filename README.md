@@ -10,6 +10,7 @@
   <a href="https://github.com/gentoomaniac/screentime/releases/latest"><img src="https://img.shields.io/github/v/release/gentoomaniac/screentime?include_prereleases&sort=semver" alt="Latest release"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/gentoomaniac/screentime" alt="Go version"></a>
   <a href="https://goreportcard.com/report/github.com/gentoomaniac/screentime"><img src="https://goreportcard.com/badge/github.com/gentoomaniac/screentime" alt="Go Report Card"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/gentoomaniac/screentime" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20KDE%20Plasma%206-1f5fb8" alt="Platform: Linux, KDE Plasma 6">
 </p>
 

@@ -15,7 +15,7 @@ SRC_URI="https://github.com/gentoomaniac/screentime/archive/refs/tags/v${PV}.tar
 #   XZ_OPT='-T0 -9' tar -acf screentime-${PV}-deps.tar.xz go-mod
 SRC_URI+=" https://github.com/gentoomaniac/screentime/releases/download/v${PV}/${P}-deps.tar.xz"
 
-# The project's own license (MIT, as in .goreleaser.yaml) and those of the Go modules in go.mod,
+# The project's own license (MIT, see LICENSE) and those of the Go modules in go.mod,
 # taken from their repositories by hand: check with dev-go/lichen when the release is made.
 LICENSE="MIT"
 LICENSE+=" Apache-2.0 BSD BSD-2"
