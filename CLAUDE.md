@@ -22,4 +22,7 @@ Sessions may start in `~/git` (Remote Control runs there): work only in `~/git/s
 ## Rules
 
 - The global rules in `~/.claude/CLAUDE.md` and `~/git/claude/docs/` apply.
-- No remote yet: don't push.
+- Remotes: `origin` (ssh://git@git.srv.gentoomaniac.net:222/marco/screentime.git) and `github`
+  (git@github.com:gentoomaniac/screentime.git). Push `main` to both after a merge, with the
+  git-ignored deploy key: `GIT_SSH_COMMAND="ssh -i /home/marco/git/screentime/.deploy/deploy_key -o IdentitiesOnly=yes"`.
+  Workers never push; never force-push.
