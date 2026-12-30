@@ -95,6 +95,17 @@ var migrations = []string{`
 		minutes    INTEGER NOT NULL,
 		PRIMARY KEY (login_id, budget_day, hour)
 	);
+`, `
+	CREATE TABLE grant_history (
+		id         INTEGER PRIMARY KEY,
+		child_id   INTEGER NOT NULL REFERENCES children(id),
+		from_at    INTEGER NOT NULL, -- unix seconds
+		until      INTEGER NOT NULL, -- unix seconds
+		counts     INTEGER NOT NULL,
+		request_id TEXT NOT NULL, -- the request it approved; empty if the parent made it
+		ended      INTEGER -- unix seconds; set when the parent ended it before until
+	);
+	CREATE INDEX grant_history_child ON grant_history (child_id, from_at);
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

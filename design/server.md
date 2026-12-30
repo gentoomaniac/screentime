@@ -88,7 +88,9 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
 - **Extra minutes:** per child and budget day. They add to the **shared budget only**: a login
   with an own budget doesn't get them in v1.
 - **Grant:** one row per child (end, counts or not); a new one replaces it, an ended one is
-  ignored.
+  ignored. **Grant history** (T17): every grant set, by a parent or by approving a request, is also
+  kept as a row (child, from, until, counts, the request id if any); ending or replacing a grant
+  early records when. The grant row stays what enforcement reads.
 - **Request:** one row per request, by child and id (id made by the client, span minutes with 0
   for the rest of the day, note, made, state, granted minutes, answered). A report with an open
   request adds a row if the child has none with that id, whatever the state of the one it has: a

@@ -50,7 +50,7 @@ func TestOpenMigratesEmptyDatabase(t *testing.T) {
 	}
 	defer s.Close()
 
-	want := []string{"children", "commands", "computers", "extra_minutes", "grants", "hour_usage", "logins", "requests", "settings", "usage"}
+	want := []string{"children", "commands", "computers", "extra_minutes", "grant_history", "grants", "hour_usage", "logins", "requests", "settings", "usage"}
 	if got := tableNames(t, s); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
@@ -300,12 +300,12 @@ func TestGrantIsReplacedEndedAndIgnoredOnceExpired(t *testing.T) {
 			want rules.Grant
 		}{
 			{"none yet", func() error { return nil }, now, rules.Grant{}},
-			{"set", func() error { return tx.SetGrant(anna.ID, hour) }, now, hour},
-			{"replaced", func() error { return tx.SetGrant(anna.ID, quarter) }, now, quarter},
+			{"set", func() error { return tx.SetGrant(anna.ID, hour, now, "") }, now, hour},
+			{"replaced", func() error { return tx.SetGrant(anna.ID, quarter, now, "") }, now, quarter},
 			{"expired at its end", func() error { return nil }, quarter.Until, rules.Grant{}},
-			{"set again", func() error { return tx.SetGrant(anna.ID, hour) }, now, hour},
-			{"ended", func() error { return tx.EndGrant(anna.ID) }, now, rules.Grant{}},
-			{"ending none is fine", func() error { return tx.EndGrant(anna.ID) }, now, rules.Grant{}},
+			{"set again", func() error { return tx.SetGrant(anna.ID, hour, now, "") }, now, hour},
+			{"ended", func() error { return tx.EndGrant(anna.ID, now) }, now, rules.Grant{}},
+			{"ending none is fine", func() error { return tx.EndGrant(anna.ID, now) }, now, rules.Grant{}},
 		}
 		for _, step := range steps {
 			if err := step.do(); err != nil {
@@ -320,7 +320,7 @@ func TestGrantIsReplacedEndedAndIgnoredOnceExpired(t *testing.T) {
 			}
 		}
 
-		if err := tx.SetGrant(anna.ID, hour); err != nil {
+		if err := tx.SetGrant(anna.ID, hour, now, ""); err != nil {
 			return err
 		}
 		other, err := tx.ActiveGrant(ben.ID, now)
@@ -427,6 +427,7 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 	// child in it. Columns added since are dropped too, so their migrations can run again: a later
 	// migration has to add its undoing to this list, and the version number below stays at 3.
 	for _, statement := range []string{
+		"DROP TABLE grant_history",
 		"DROP TABLE hour_usage",
 		"DROP TABLE requests",
 		"ALTER TABLE usage DROP COLUMN overtime_minutes",
@@ -572,6 +573,66 @@ func TestHourMinutesNeverLowered(t *testing.T) {
 		}
 		if err := tx.RecordHours(login.ID, "2026-12-29", map[int]int{24: 1}); err == nil {
 			t.Error("hour 24 was stored")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGrantHistoryKeepsEveryGrantAndWhenItEndedEarly(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	at := func(minutes int) time.Time {
+		return time.Unix(1_800_000_000, 0).Add(time.Duration(minutes) * time.Minute)
+	}
+	err = s.InTx(context.Background(), func(tx *Tx) error {
+		anna, err := tx.AddChild("Anna")
+		if err != nil {
+			return err
+		}
+		ben, err := tx.AddChild("Ben")
+		if err != nil {
+			return err
+		}
+		for _, step := range []func() error{
+			func() error { return tx.SetGrant(anna.ID, rules.Grant{Until: at(60), Counts: true}, at(0), "") },
+			// Replaces the first at minute 10, which ends it then.
+			func() error { return tx.SetGrant(anna.ID, rules.Grant{Until: at(40)}, at(10), "r1") },
+			func() error { return tx.EndGrant(anna.ID, at(20)) },
+			// Ending when none runs changes nothing, and a grant that ran out is not "ended".
+			func() error { return tx.EndGrant(anna.ID, at(25)) },
+			func() error { return tx.SetGrant(anna.ID, rules.Grant{Until: at(50)}, at(30), "") },
+			func() error { return tx.EndGrant(anna.ID, at(55)) },
+			func() error { return tx.SetGrant(ben.ID, rules.Grant{Until: at(90)}, at(60), "") },
+		} {
+			if err := step(); err != nil {
+				return err
+			}
+		}
+
+		got, err := tx.GrantHistory(anna.ID)
+		if err != nil {
+			return err
+		}
+		want := []GrantRecord{
+			{From: at(0), Until: at(60), Counts: true, Ended: at(10)},
+			{From: at(10), Until: at(40), RequestID: "r1", Ended: at(20)},
+			{From: at(30), Until: at(50)},
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("Anna's history differs (-want +got):\n%s", diff)
+		}
+		got, err = tx.GrantHistory(ben.ID)
+		if err != nil {
+			return err
+		}
+		if diff := cmp.Diff([]GrantRecord{{From: at(60), Until: at(90)}}, got); diff != "" {
+			t.Errorf("Ben's history differs (-want +got):\n%s", diff)
 		}
 		return nil
 	})

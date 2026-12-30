@@ -329,7 +329,8 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 			return []string{"Unlock: choose 15 min, 30 min, 1 hour, 2 hours, 3 hours or the rest of the day"}, nil
 		}
 		// Approving a request: the grant answers it, so a request that is gone changes nothing.
-		if id := r.PostFormValue("request"); id != "" {
+		id := r.PostFormValue("request")
+		if id != "" {
 			approved, err := tx.AnswerRequest(child.ID, id, store.RequestApproved, grantedMinutes, now)
 			if err != nil {
 				return nil, err
@@ -338,13 +339,13 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 				return []string{"Approve: the request was answered or replaced already"}, nil
 			}
 		}
-		return nil, tx.SetGrant(child.ID, grant)
+		return nil, tx.SetGrant(child.ID, grant, now, id)
 	})
 }
 
 func (w *Web) endGrant(rw http.ResponseWriter, r *http.Request, csrf string) {
 	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
-		return nil, tx.EndGrant(child.ID)
+		return nil, tx.EndGrant(child.ID, w.now())
 	})
 }
 

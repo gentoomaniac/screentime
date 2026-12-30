@@ -111,6 +111,7 @@ func TestApprovingSetsTheGrantAndMarksTheRequest(t *testing.T) {
 			asked.State, asked.GrantedMinutes, asked.Answered = store.RequestApproved, tc.wantGranted, e.now
 			want.Requests = map[string]store.TimeRequest{"Anna": asked}
 			want.Grants = map[string]rules.Grant{"Anna": {Until: tc.wantUntil(e.now), Counts: tc.wantCounts}}
+			want.GrantHistory = map[string][]store.GrantRecord{"Anna": {{From: e.now, Until: tc.wantUntil(e.now), Counts: tc.wantCounts, RequestID: "r1"}}}
 			if diff := cmp.Diff(want, e.dump()); diff != "" {
 				t.Errorf("store after approving (-want +got):\n%s", diff)
 			}

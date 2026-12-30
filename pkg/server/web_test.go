@@ -169,6 +169,8 @@ type dump struct {
 	Logins    []store.Login
 	// Grants are the active ones, by child name.
 	Grants map[string]rules.Grant
+	// GrantHistory is every grant ever set, by child name.
+	GrantHistory map[string][]store.GrantRecord
 	// Requests are the children's current requests for more time, by child name.
 	Requests map[string]store.TimeRequest
 	// Overtime is the minutes used while not allowed, by child name and budget day.
@@ -191,6 +193,7 @@ func (e *webEnv) dump() dump {
 			return err
 		}
 		d.Grants = map[string]rules.Grant{}
+		d.GrantHistory = map[string][]store.GrantRecord{}
 		d.Requests = map[string]store.TimeRequest{}
 		d.Overtime = map[string]map[string]int{}
 		for _, child := range d.Children {
@@ -207,6 +210,13 @@ func (e *webEnv) dump() dump {
 			}
 			if grant != (rules.Grant{}) {
 				d.Grants[child.Name] = grant
+			}
+			history, err := tx.GrantHistory(child.ID)
+			if err != nil {
+				return err
+			}
+			if len(history) > 0 {
+				d.GrantHistory[child.Name] = history
 			}
 			request, found, err := tx.Request(child.ID, e.now)
 			if err != nil {

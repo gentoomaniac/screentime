@@ -408,19 +408,77 @@ func (tx *Tx) ExtraMinutes(childID int64, budgetDay string) (int, error) {
 	return extra, err
 }
 
-// SetGrant gives the child a grant, replacing the one it had.
-func (tx *Tx) SetGrant(childID int64, grant rules.Grant) error {
+// GrantRecord is one grant in the child's history. The grants table only holds the current one,
+// which enforcement reads; the history is for the statistics.
+type GrantRecord struct {
+	From, Until time.Time
+	Counts      bool
+	// RequestID is the request the grant approved; empty if the parent made it on their own.
+	RequestID string
+	// Ended is when the grant was ended or replaced before Until; zero if it ran its course.
+	Ended time.Time
+}
+
+// SetGrant gives the child a grant at now, replacing the one it had, and adds it to the history.
+// requestID is the request it approves, if any.
+func (tx *Tx) SetGrant(childID int64, grant rules.Grant, now time.Time, requestID string) error {
+	if err := tx.endGrantRecords(childID, now); err != nil {
+		return err
+	}
 	_, err := tx.tx.ExecContext(tx.ctx, `
+		INSERT INTO grant_history (child_id, from_at, until, counts, request_id) VALUES (?, ?, ?, ?, ?)`,
+		childID, now.Unix(), grant.Until.Unix(), grant.Counts, requestID)
+	if err != nil {
+		return err
+	}
+	_, err = tx.tx.ExecContext(tx.ctx, `
 		INSERT INTO grants (child_id, until, counts) VALUES (?, ?, ?)
 		ON CONFLICT (child_id) DO UPDATE SET until = excluded.until, counts = excluded.counts`,
 		childID, grant.Until.Unix(), grant.Counts)
 	return err
 }
 
-// EndGrant removes the child's grant, if any.
-func (tx *Tx) EndGrant(childID int64) error {
+// EndGrant removes the child's grant, if any, and records in the history that it ended at now.
+func (tx *Tx) EndGrant(childID int64, now time.Time) error {
+	if err := tx.endGrantRecords(childID, now); err != nil {
+		return err
+	}
 	_, err := tx.tx.ExecContext(tx.ctx, "DELETE FROM grants WHERE child_id = ?", childID)
 	return err
+}
+
+// endGrantRecords marks the child's grants that are still running at now as ended then.
+func (tx *Tx) endGrantRecords(childID int64, now time.Time) error {
+	_, err := tx.tx.ExecContext(tx.ctx,
+		"UPDATE grant_history SET ended = ? WHERE child_id = ? AND ended IS NULL AND until > ?",
+		now.Unix(), childID, now.Unix())
+	return err
+}
+
+// GrantHistory lists the child's grants, oldest first.
+func (tx *Tx) GrantHistory(childID int64) ([]GrantRecord, error) {
+	rows, err := tx.tx.QueryContext(tx.ctx, `
+		SELECT from_at, until, counts, request_id, ended FROM grant_history
+		WHERE child_id = ? ORDER BY from_at, id`, childID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var history []GrantRecord
+	for rows.Next() {
+		var record GrantRecord
+		var from, until int64
+		var ended sql.NullInt64
+		if err := rows.Scan(&from, &until, &record.Counts, &record.RequestID, &ended); err != nil {
+			return nil, err
+		}
+		record.From, record.Until = time.Unix(from, 0), time.Unix(until, 0)
+		if ended.Valid {
+			record.Ended = time.Unix(ended.Int64, 0)
+		}
+		history = append(history, record)
+	}
+	return history, rows.Err()
 }
 
 // ActiveGrant is the child's grant if it has not ended at now, else the zero Grant.
