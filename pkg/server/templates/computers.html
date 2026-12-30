@@ -2,7 +2,13 @@
 {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
 {{range .Computers}}
 <section>
-<h2>{{.Name}}</h2>
+<div class="card-head"><h2>{{.Name}}</h2><div class="menu-wrap" data-menu data-ui>
+<button type="button" class="circle transparent" id="menu-button-computer-{{.ID}}" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-computer-{{.ID}}" aria-label="More actions for {{.Name}}">{{template "icon" "more_vert"}}</button>
+<menu class="no-wrap" role="menu" id="menu-computer-{{.ID}}" aria-labelledby="menu-button-computer-{{.ID}}">
+<li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="link-login-{{.ID}}">Link login…</button></li>
+<li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="remove-computer-{{.ID}}">Remove computer…</button></li>
+</menu>
+</div></div>
 {{if .Logins}}
 <table>
 {{range .Logins}}
@@ -10,26 +16,35 @@
 <td>uid {{.UID}}: {{.Child}}<br>{{.Budget}}
 {{if .IsAdmin}}<br><span class="warning">Has admin rights: can get around the limits</span>{{end}}
 <br>last seen {{.LastSeen}}</td>
-<td><button type="button" data-opens="unlink-{{.ID}}">Unlink…</button>
+<td class="row-menu"><div class="menu-wrap" data-menu data-ui>
+<button type="button" class="circle transparent" id="menu-button-login-{{.ID}}" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-login-{{.ID}}" aria-label="More actions for uid {{.UID}} ({{.Child}})">{{template "icon" "more_vert"}}</button>
+<menu class="no-wrap" role="menu" id="menu-login-{{.ID}}" aria-labelledby="menu-button-login-{{.ID}}">
+<li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="unlink-{{.ID}}">Unlink…</button></li>
+</menu>
+</div>
 {{template "confirm" (args "ID" (printf "unlink-%d" .ID) "CSRF" $.CSRF "Action" (printf "/logins/%d/unlink" .ID)
   "Title" (printf "Unlink %s's login?" .Child) "Text" (printf "Unlinks uid %d, and deletes the use it reported for %s." .UID .Child) "Button" "Unlink")}}</td>
 </tr>
 {{end}}
 </table>
-{{else}}<p>No logins linked yet.</p>{{end}}
+{{else}}<p>No logins linked yet. Use the menu to link one.</p>{{end}}
 
+<dialog id="link-login-{{.ID}}" aria-labelledby="link-login-{{.ID}}-title">
+<h2 id="link-login-{{.ID}}-title">Link a login on {{.Name}}</h2>
 <form method="post" action="/computers/{{.ID}}/logins">
 {{template "csrf" $}}
-<label for="uid-{{.ID}}">Link a login: uid on this computer</label>
-<input id="uid-{{.ID}}" type="number" name="uid" min="0" placeholder="1000">
+<label for="uid-{{.ID}}">Uid on this computer</label>
+<input id="uid-{{.ID}}" type="number" name="uid" min="0" placeholder="1000" autofocus>
 <label for="child-{{.ID}}">Child</label>
 <select id="child-{{.ID}}" name="child">{{range $.Children}}<option>{{.}}</option>{{end}}</select>
 <label for="own-{{.ID}}">Own budget, minutes a day (empty: shared budget of the child)</label>
 <input id="own-{{.ID}}" type="number" name="own-budget" min="0" max="1440">
-<p><button>Link login</button></p>
+<div class="dialog-actions">
+<button type="button" class="text" data-closes>Cancel</button>
+<button>Link login</button>
+</div>
 </form>
-
-<button type="button" data-opens="remove-computer-{{.ID}}">Remove computer…</button>
+</dialog>
 {{template "confirm" (args "ID" (printf "remove-computer-%d" .ID) "CSRF" $.CSRF "Action" (printf "/computers/%d/remove" .ID)
   "Title" (printf "Remove %s?" .Name) "Text" (printf "Removes %s and its linked logins, and deletes the use it reported. Its client stops working." .Name) "Button" "Remove computer")}}
 </section>

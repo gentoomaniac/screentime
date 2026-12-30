@@ -463,3 +463,7 @@ button.danger { background-color: var(--error); color: var(--on-error); }
 .problems { margin: 1rem 0; padding: .5rem 1rem; border-radius: .75rem; }
 .problems p, .problems ul { margin: .25rem 0; }
 .problems ul { padding-inline-start: 1.25rem; }
+
+/* ---- Computers: the menu of a login sits at the end of its row ---- */
+td.row-menu { inline-size: 3rem; text-align: end; vertical-align: middle; }
+td.row-menu .menu-wrap { display: inline-block; }
