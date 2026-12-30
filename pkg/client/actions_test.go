@@ -20,13 +20,22 @@ type fakeRun struct {
 	name     string
 	args     []string
 	deadline bool
+	// timeLeft is how long the deadline of the call was away when it was made.
+	timeLeft time.Duration
 	err      error
 	called   bool
+	// release, if set, is waited for before the call returns.
+	release chan struct{}
 }
 
 func (f *fakeRun) run(ctx context.Context, env []string, name string, args ...string) error {
-	_, f.deadline = ctx.Deadline()
+	var at time.Time
+	at, f.deadline = ctx.Deadline()
+	f.timeLeft = time.Until(at)
 	f.called, f.env, f.name, f.args = true, env, name, args
+	if f.release != nil {
+		<-f.release
+	}
 	return f.err
 }
 
@@ -47,7 +56,7 @@ func TestNotifyDesktopRunsOwnBinaryAsTheUser(t *testing.T) {
 	captureLogs(t)
 	run := &fakeRun{}
 
-	if err := newTestActions(run).NotifyDesktop(t.Context(), 1000, "Screen time", "-5 minutes left", true); err != nil {
+	if err := newTestActions(run).NotifyDesktop(t.Context(), 1000, Notice{Title: "Screen time", Body: "-5 minutes left", Critical: true}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -68,11 +77,34 @@ func TestNotifyDesktopRunsOwnBinaryAsTheUser(t *testing.T) {
 	}
 }
 
+func TestNotifyDesktopWithAnActionDoesNotHoldUpTheCaller(t *testing.T) {
+	captureLogs(t, "desktop notification with an action failed")
+	run := &fakeRun{release: make(chan struct{}), err: errors.New("exit status 1")}
+	actions := newTestActions(run)
+
+	// The helper blocks, as it does while waiting for the click: the call must still return.
+	err := actions.NotifyDesktop(t.Context(), 1000, Notice{Title: "Screen time", Body: "10 minutes left", AskForTime: true})
+	close(run.release)
+	actions.Wait()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantArgs := []string{"-u", "kid", "--", "/usr/bin/screentime-client", "notify", "--title=Screen time", "--body=10 minutes left", "--ask-for-time"}
+	if diff := cmp.Diff(wantArgs, run.args); diff != "" {
+		t.Errorf("args differ (-want +got):\n%s", diff)
+	}
+	// Long enough for the click to be awaited, so the 5 s of a plain notification would be too short.
+	if !run.deadline || run.timeLeft < askActionWait {
+		t.Errorf("helper has a deadline %v with %v left, want one beyond %v", run.deadline, run.timeLeft, askActionWait)
+	}
+}
+
 func TestNotifyDesktopNormalUrgencyHasNoFlag(t *testing.T) {
 	captureLogs(t)
 	run := &fakeRun{}
 
-	if err := newTestActions(run).NotifyDesktop(t.Context(), 1000, "t", "b", false); err != nil {
+	if err := newTestActions(run).NotifyDesktop(t.Context(), 1000, Notice{Title: "t", Body: "b"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := run.args[len(run.args)-1]; got != "--body=b" {
@@ -83,12 +115,12 @@ func TestNotifyDesktopNormalUrgencyHasNoFlag(t *testing.T) {
 func TestNotifyDesktopFailures(t *testing.T) {
 	captureLogs(t)
 	run := &fakeRun{err: errors.New("no bus")}
-	if err := newTestActions(run).NotifyDesktop(t.Context(), 1000, "t", "b", false); err == nil {
+	if err := newTestActions(run).NotifyDesktop(t.Context(), 1000, Notice{Title: "t", Body: "b"}); err == nil {
 		t.Error("want the helper's failure")
 	}
 
 	run = &fakeRun{}
-	if err := newTestActions(run).NotifyDesktop(t.Context(), 4242, "t", "b", false); err == nil {
+	if err := newTestActions(run).NotifyDesktop(t.Context(), 4242, Notice{Title: "t", Body: "b"}); err == nil {
 		t.Error("want an error for an unknown user")
 	}
 	if run.called {

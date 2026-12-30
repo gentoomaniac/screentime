@@ -16,9 +16,11 @@ import (
 
 const noticeTitle = "Screen time"
 
-// StateSource gives the counted state with the server's last answers; Counter is one.
+// StateSource gives the counted state with the server's last answers, and takes note of what the
+// enforcer told the user; Counter is one.
 type StateSource interface {
 	State() State
+	MarkRequestNotified(uid uint32, id string)
 }
 
 // Enforcer warns, locks and logs out the managed users as design/client.md describes. Users the
@@ -114,7 +116,19 @@ func (e *Enforcer) enforce(ctx context.Context) {
 	slices.Sort(uids)
 	for _, uid := range uids {
 		e.enforceUser(ctx, uid, byUID[uid], state)
+		e.tellRequestOutcome(ctx, uid, byUID[uid], state)
 	}
+}
+
+// tellRequestOutcome tells a user who is logged in how the parent answered their request, once:
+// an answer that comes while nobody is logged in waits for the next login.
+func (e *Enforcer) tellRequestOutcome(ctx context.Context, uid uint32, sessions []Session, state State) {
+	user := state.Users[uid]
+	if len(sessions) == 0 || user == nil || user.Request == nil || user.Request.State == RequestPending || user.Request.Notified {
+		return
+	}
+	e.notify(ctx, uid, sessions, Notice{Body: user.Request.outcomeMessage()})
+	e.state.MarkRequestNotified(uid, user.Request.ID)
 }
 
 // sessionsByUID groups the sessions of logged-in people, in the order of their ids.
@@ -207,10 +221,10 @@ func (e *Enforcer) enforceUser(ctx context.Context, uid uint32, sessions []Sessi
 		if left > 0 {
 			notice = fmt.Sprintf("Screen time is over. You will be logged out in %s.", minutes(int((left+time.Minute-1)/time.Minute)))
 		}
-		e.notify(ctx, uid, ending, notice, true)
+		e.notify(ctx, uid, ending, Notice{Body: notice, Critical: true})
 	}
 	if len(staying) > 0 {
-		e.notify(ctx, uid, staying, "Screen time is over. The screen stays locked.", true)
+		e.notify(ctx, uid, staying, Notice{Body: "Screen time is over. The screen stays locked.", Critical: true})
 	}
 	if left <= 0 {
 		e.terminate(ctx, uid, slices.DeleteFunc(slices.Clone(sessions), func(s Session) bool { return !endsAfterGrace(s) }))
@@ -252,7 +266,7 @@ func (e *Enforcer) warn(ctx context.Context, uid uint32, sessions []Session, sta
 			warned.sent[threshold] = true
 		}
 	}
-	e.notify(ctx, uid, sessions, message, false)
+	e.notify(ctx, uid, sessions, Notice{Body: message, AskForTime: true})
 }
 
 // maxChangesLooked is how many changes windowClosesAt steps over while looking for the end of use.
@@ -316,20 +330,21 @@ func (e *Enforcer) terminate(ctx context.Context, uid uint32, sessions []Session
 // notify tells the user in every way a session can be reached: one desktop notification if any
 // session is graphical, a terminal message for the others. Failures are logged and never stop
 // enforcement.
-func (e *Enforcer) notify(ctx context.Context, uid uint32, sessions []Session, message string, critical bool) {
+func (e *Enforcer) notify(ctx context.Context, uid uint32, sessions []Session, notice Notice) {
 	desktop := false
 	for _, s := range sessions {
 		switch {
 		case isGraphical(s):
 			desktop = true
 		case s.TTY != "":
-			if err := e.actions.WriteTTY(s.TTY, "\r\nscreentime: "+message+"\r\n"); err != nil {
+			if err := e.actions.WriteTTY(s.TTY, "\r\nscreentime: "+notice.Body+"\r\n"); err != nil {
 				log.Warn().Err(err).Uint32("uid", uid).Str("session", s.ID).Msg("terminal message failed")
 			}
 		}
 	}
 	if desktop {
-		if err := e.actions.NotifyDesktop(ctx, uid, noticeTitle, message, critical); err != nil {
+		notice.Title = noticeTitle
+		if err := e.actions.NotifyDesktop(ctx, uid, notice); err != nil {
 			log.Warn().Err(err).Uint32("uid", uid).Msg("desktop notification failed")
 		}
 	}

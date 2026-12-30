@@ -77,9 +77,13 @@ func (cmd *runCmd) Run() error {
 
 	var actions client.Actions = client.DryRun{}
 	if !cmd.DryRun {
-		if actions, err = client.NewSystemActions(logind); err != nil {
+		system, err := client.NewSystemActions(logind)
+		if err != nil {
 			return err
 		}
+		actions = system
+		// The context ends first and kills the notification helpers; this waits for them to go.
+		defer system.Wait()
 	}
 
 	var background sync.WaitGroup
@@ -271,14 +275,16 @@ func (cmd *sessionsCmd) Run() error {
 }
 
 type notifyCmd struct {
-	Title    string `required:""`
-	Body     string
-	Critical bool `help:"Urgent: the notification stays until dismissed."`
+	Title      string `required:""`
+	Body       string
+	Critical   bool   `help:"Urgent: the notification stays until dismissed."`
+	AskForTime bool   `help:"Add the action \"Ask for more time\" and wait up to 60 s for a click, which asks for 30 minutes."`
+	Socket     string `default:"/run/screentime/check.sock" help:"Where the running client answers a request."`
 }
 
 func (cmd *notifyCmd) Run() error {
 	// The service that runs this kills it after a timeout, so none is needed here.
-	return client.Notify(context.Background(), cmd.Title, cmd.Body, cmd.Critical)
+	return client.Notify(context.Background(), client.Notice{Title: cmd.Title, Body: cmd.Body, Critical: cmd.Critical, AskForTime: cmd.AskForTime}, cmd.Socket)
 }
 
 func main() {

@@ -21,7 +21,7 @@ func TestDryRunOnlyLogs(t *testing.T) {
 	for _, err := range []error{
 		actions.LockSession(t.Context(), "1"),
 		actions.TerminateSession(t.Context(), "2"),
-		actions.NotifyDesktop(t.Context(), 1000, "Screen time", "10 minutes left", true),
+		actions.NotifyDesktop(t.Context(), 1000, Notice{Title: "Screen time", Body: "10 minutes left", Critical: true}),
 		actions.WriteTTY("/dev/pts/3", "bye"),
 	} {
 		if err != nil {

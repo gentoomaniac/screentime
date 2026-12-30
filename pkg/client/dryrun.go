@@ -20,8 +20,9 @@ func (DryRun) TerminateSession(_ context.Context, id string) error {
 	return nil
 }
 
-func (DryRun) NotifyDesktop(_ context.Context, uid uint32, title, body string, critical bool) error {
-	log.Info().Uint32("uid", uid).Str("title", title).Str("body", body).Bool("critical", critical).Msg("dry run: would show desktop notification")
+func (DryRun) NotifyDesktop(_ context.Context, uid uint32, notice Notice) error {
+	log.Info().Uint32("uid", uid).Str("title", notice.Title).Str("body", notice.Body).Bool("critical", notice.Critical).
+		Bool("ask_for_time", notice.AskForTime).Msg("dry run: would show desktop notification")
 	return nil
 }
 

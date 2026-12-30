@@ -36,8 +36,8 @@ func (f *fakeActions) TerminateSession(_ context.Context, id string) error {
 	return nil
 }
 
-func (f *fakeActions) NotifyDesktop(_ context.Context, uid uint32, _, body string, critical bool) error {
-	f.calls = append(f.calls, fmt.Sprintf("notify %d critical=%v: %s", uid, critical, body))
+func (f *fakeActions) NotifyDesktop(_ context.Context, uid uint32, notice Notice) error {
+	f.calls = append(f.calls, fmt.Sprintf("notify %d critical=%v ask=%v: %s", uid, notice.Critical, notice.AskForTime, notice.Body))
 	return f.notifyErr
 }
 
@@ -46,9 +46,17 @@ func (f *fakeActions) WriteTTY(tty, message string) error {
 	return f.ttyErr
 }
 
-type fakeStateSource struct{ state State }
+type fakeStateSource struct {
+	state State
+	// notified are the requests the enforcer said it told the user about, as "uid id".
+	notified []string
+}
 
 func (f *fakeStateSource) State() State { return f.state }
+
+func (f *fakeStateSource) MarkRequestNotified(uid uint32, id string) {
+	f.notified = append(f.notified, fmt.Sprintf("%d %s", uid, id))
+}
 
 type enforcerTest struct {
 	t        *testing.T
@@ -104,6 +112,9 @@ func newEnforcerTest(t *testing.T, expectLogs ...string) *enforcerTest {
 		if len(e.actions.calls) > 0 {
 			t.Errorf("unexpected actions: %q", e.actions.calls)
 		}
+		if len(e.state.notified) > 0 {
+			t.Errorf("unexpected requests marked as told: %q", e.state.notified)
+		}
 	})
 	return e
 }
@@ -157,14 +168,14 @@ func TestEnforcerWarnsOnceAtEachThreshold(t *testing.T) {
 	e.wantCalls()
 	e.setLeft(10)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: 10 minutes of screen time left")
+	e.wantCalls("notify 1000 critical=false ask=true: 10 minutes of screen time left")
 	e.tick()
 	e.setLeft(9)
 	e.tick()
 	e.wantCalls()
 	e.setLeft(2)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: 2 minutes of screen time left")
+	e.wantCalls("notify 1000 critical=false ask=true: 2 minutes of screen time left")
 	e.setLeft(1)
 	e.tick()
 	e.wantCalls()
@@ -173,7 +184,7 @@ func TestEnforcerWarnsOnceAtEachThreshold(t *testing.T) {
 	e.clock.advance(24 * time.Hour)
 	e.user(1000).UsedSeconds["2026-12-30"] = 115 * 60
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: 5 minutes of screen time left")
+	e.wantCalls("notify 1000 critical=false ask=true: 5 minutes of screen time left")
 }
 
 func TestEnforcerSendsOnlyTheLowestPassedThreshold(t *testing.T) {
@@ -182,7 +193,7 @@ func TestEnforcerSendsOnlyTheLowestPassedThreshold(t *testing.T) {
 
 	e.setLeft(1)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: 1 minute of screen time left")
+	e.wantCalls("notify 1000 critical=false ask=true: 1 minute of screen time left")
 	e.setLeft(9) // time was added and ran short again: the 10 minute warning had been passed
 	e.tick()
 	e.wantCalls()
@@ -198,11 +209,11 @@ func TestEnforcerWarnsBeforeAWindowCloses(t *testing.T) {
 	e.wantCalls()
 	e.clock.wall = time.Date(2026, 12, 29, 16, 51, 0, 0, time.UTC)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: Screen time ends at 17:00")
+	e.wantCalls("notify 1000 critical=false ask=true: Screen time ends at 17:00")
 	e.tick()
 	e.clock.wall = time.Date(2026, 12, 29, 16, 58, 30, 0, time.UTC)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: Screen time ends at 17:00")
+	e.wantCalls("notify 1000 critical=false ask=true: Screen time ends at 17:00")
 }
 
 func TestEnforcerWarnsAlsoOverSSH(t *testing.T) {
@@ -212,7 +223,7 @@ func TestEnforcerWarnsAlsoOverSSH(t *testing.T) {
 	e.setLeft(10)
 	e.tick()
 	e.wantCalls(
-		"notify 1000 critical=false: 10 minutes of screen time left",
+		"notify 1000 critical=false ask=true: 10 minutes of screen time left",
 		"tty /dev/pts/3: screentime: 10 minutes of screen time left",
 	)
 }
@@ -248,7 +259,7 @@ func TestEnforcerLocksAndNotifiesWhenOutOfTime(t *testing.T) {
 	e.tick()
 	e.wantCalls(
 		"lock 1",
-		"notify 1000 critical=true: "+overNotice,
+		"notify 1000 critical=true ask=false: "+overNotice,
 		"tty /dev/pts/3: screentime: "+overNotice,
 	)
 	e.source.set(locked(plasma), sshPty)
@@ -276,7 +287,7 @@ func TestEnforcerLocksEveryGraphicalSeatSessionButNotTheTextConsole(t *testing.T
 	e.tick()
 	e.wantCalls(
 		"lock 1", "lock 6",
-		"notify 1000 critical=true: "+overNotice,
+		"notify 1000 critical=true ask=false: "+overNotice,
 		"tty tty3: screentime: "+overNotice,
 	)
 }
@@ -302,7 +313,7 @@ func TestEnforcerLogsOutAtOnceWithoutGracePeriod(t *testing.T) {
 	e.source.set(plasma)
 
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true: Screen time is over. You are being logged out.", "terminate 1")
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: Screen time is over. You are being logged out.", "terminate 1")
 }
 
 func TestEnforcerLocksAgainWhatWasUnlockedDuringTheGracePeriod(t *testing.T) {
@@ -334,7 +345,7 @@ func TestEnforcerDoesNothingMoreWhenTimeComesBackInTheGracePeriod(t *testing.T) 
 	e.source.set(plasma)
 	e.setLeft(0)
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true: "+overNotice)
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
 	e.source.set(locked(plasma))
 	e.elapse(9 * time.Minute)
 	e.wantCalls()
@@ -346,7 +357,7 @@ func TestEnforcerDoesNothingMoreWhenAWindowOpensInTheGracePeriod(t *testing.T) {
 	e.clock.wall = time.Date(2026, 12, 29, 17, 0, 0, 0, time.UTC)
 	e.source.set(plasma)
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true: "+overNotice)
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
 	e.source.set(locked(plasma))
 
 	e.elapse(20 * time.Minute)
@@ -391,7 +402,7 @@ func TestEnforcerKeepsUsersIndependent(t *testing.T) {
 	e.source.set(plasma, sibling)
 
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true: "+overNotice)
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
 	e.source.set(locked(plasma), sibling)
 	e.elapse(10 * time.Minute)
 	e.wantCalls("terminate 1")
@@ -407,7 +418,7 @@ func TestEnforcerGoesOnWhenNotifyingFails(t *testing.T) {
 	e.tick()
 	e.wantCalls(
 		"lock 1",
-		"notify 1000 critical=true: "+overNotice,
+		"notify 1000 critical=true ask=false: "+overNotice,
 		"tty /dev/pts/3: screentime: "+overNotice,
 	)
 	e.source.set(locked(plasma), sshPty)
@@ -444,7 +455,7 @@ func TestEnforcerLogsOutAtOnceWhoeverLogsInAfterTheGracePeriod(t *testing.T) {
 
 	e.source.set(Session{ID: "7", UID: 1000, Class: "user", Seat: "seat0", Type: "wayland", Active: true})
 	e.tick()
-	e.wantCalls("lock 7", "notify 1000 critical=true: "+logoutNotice, "terminate 7")
+	e.wantCalls("lock 7", "notify 1000 critical=true ask=false: "+logoutNotice, "terminate 7")
 }
 
 func TestEnforcerContinuesTheGracePeriodAcrossLogins(t *testing.T) {
@@ -460,7 +471,7 @@ func TestEnforcerContinuesTheGracePeriodAcrossLogins(t *testing.T) {
 	again.ID = "8"
 	e.source.set(again)
 	e.tick()
-	e.wantCalls("lock 8", "notify 1000 critical=true: Screen time is over. You will be logged out in 5 minutes.")
+	e.wantCalls("lock 8", "notify 1000 critical=true ask=false: Screen time is over. You will be logged out in 5 minutes.")
 	e.source.set(locked(again))
 	e.elapse(5*time.Minute - testTick)
 	e.wantCalls()
@@ -475,13 +486,13 @@ func TestEnforcerStartsANewGracePeriodOnANewBudgetDay(t *testing.T) {
 	}
 	e.source.set(locked(plasma))
 	e.tick()
-	e.wantCalls("notify 1000 critical=true: " + overNotice)
+	e.wantCalls("notify 1000 critical=true ask=false: " + overNotice)
 	e.elapse(9 * time.Minute)
 	e.wantCalls()
 
 	e.clock.advance(12 * time.Hour) // past midnight, still denied
 	e.tick()
-	e.wantCalls("notify 1000 critical=true: " + overNotice)
+	e.wantCalls("notify 1000 critical=true ask=false: " + overNotice)
 }
 
 func TestEnforcerNoticesASessionStartedDuringTheGracePeriod(t *testing.T) {
@@ -489,7 +500,7 @@ func TestEnforcerNoticesASessionStartedDuringTheGracePeriod(t *testing.T) {
 	e.setLeft(0)
 	e.source.set(locked(plasma))
 	e.tick()
-	e.wantCalls("notify 1000 critical=true: " + overNotice)
+	e.wantCalls("notify 1000 critical=true ask=false: " + overNotice)
 	e.elapse(3 * time.Minute)
 
 	e.source.set(locked(plasma), sshPty)
@@ -536,7 +547,7 @@ func TestEnforcerOnlyLocksDesktopSessionsWhenLogoutIsOff(t *testing.T) {
 	e.source.set(plasma)
 
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true: "+stayNotice)
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+stayNotice)
 	e.source.set(plasma) // unlocked again, locked again
 	e.tick()
 	e.wantCalls("lock 1")
@@ -555,7 +566,7 @@ func TestEnforcerLocksANewDesktopLoginWhenLogoutIsOffAfterTheGracePeriod(t *test
 	e.setLeft(0)
 	e.source.set(locked(plasma))
 	e.tick()
-	e.wantCalls("notify 1000 critical=true: " + stayNotice)
+	e.wantCalls("notify 1000 critical=true ask=false: " + stayNotice)
 	e.elapse(10 * time.Minute)
 	e.source.set()
 	e.elapse(time.Minute)
@@ -563,7 +574,7 @@ func TestEnforcerLocksANewDesktopLoginWhenLogoutIsOffAfterTheGracePeriod(t *test
 	login := Session{ID: "7", UID: 1000, Class: "user", Seat: "seat0", Type: "wayland", Active: true}
 	e.source.set(login)
 	e.tick()
-	e.wantCalls("lock 7", "notify 1000 critical=true: "+stayNotice)
+	e.wantCalls("lock 7", "notify 1000 critical=true ask=false: "+stayNotice)
 	e.source.set(locked(login))
 	e.elapse(time.Minute)
 	e.wantCalls()
@@ -579,7 +590,7 @@ func TestEnforcerEndsSessionsThatCantBeLockedAfterTheGracePeriodWhenLogoutIsOff(
 	e.tick()
 	e.wantCalls(
 		"lock 1",
-		"notify 1000 critical=true: "+stayNotice,
+		"notify 1000 critical=true ask=false: "+stayNotice,
 		"tty /dev/pts/3: screentime: "+overNotice,
 		"tty tty3: screentime: "+overNotice,
 	)

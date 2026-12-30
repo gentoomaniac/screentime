@@ -16,7 +16,7 @@ as the child and asks the root client over the check socket, which answers only 
   windows as blocks and the day's budget; today with the time used, a "now" line and an active
   grant. Below it a "Request more time" button.
 - **When locked:** the child can't reach the panel, so the warning notifications also carry an
-  "Ask for more time" action.
+  "Ask for more time" action (for 30 min, no note; see [client.md](client.md), Time requests).
 
 ## Requests
 

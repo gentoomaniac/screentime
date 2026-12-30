@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	screentimev1 "github.com/gentoomaniac/screentime/pkg/api/screentime/v1"
 	"github.com/gentoomaniac/screentime/pkg/api/screentime/v1/screentimev1connect"
@@ -20,6 +21,14 @@ import (
 type PendingCommand struct {
 	UID     uint32
 	Command screentimev1.Command
+}
+
+// requestStatesFromProto maps what the server says about a request; an unknown state is not an
+// answer.
+var requestStatesFromProto = map[screentimev1.RequestState]RequestState{
+	screentimev1.RequestState_REQUEST_STATE_PENDING:  RequestPending,
+	screentimev1.RequestState_REQUEST_STATE_APPROVED: RequestApproved,
+	screentimev1.RequestState_REQUEST_STATE_DENIED:   RequestDenied,
 }
 
 // Poller reports the counted time to the server and keeps its answer in the counter's state, see
@@ -95,19 +104,37 @@ func (p *Poller) poll(ctx context.Context) error {
 	state := p.counter.State()
 	request := &screentimev1.PollRequest{}
 	for _, uid := range slices.Sorted(maps.Keys(state.Users)) {
-		used := state.Users[uid].UsedSeconds
-		if len(used) == 0 {
-			continue
+		user := state.Users[uid]
+		open := user.Request
+		if open != nil && open.State != RequestPending {
+			open = nil
+		}
+		days := slices.Sorted(maps.Keys(user.UsedSeconds))
+		if len(days) == 0 {
+			// Nothing counted, but a request still needs a budget day to ride on.
+			if open == nil || user.Answer == nil {
+				continue
+			}
+			days = []string{user.Answer.BudgetDay}
 		}
 		isAdmin := p.admins.IsAdmin(ctx, uid)
-		for _, day := range slices.Sorted(maps.Keys(used)) {
+		for _, day := range days {
 			request.Logins = append(request.Logins, &screentimev1.LoginReport{
 				Uid:             uid,
 				BudgetDay:       day,
-				UsedMinutes:     uint32(max(0, used[day]/60)),
-				OvertimeMinutes: uint32(max(0, state.Users[uid].OvertimeSeconds[day]/60)),
+				UsedMinutes:     uint32(max(0, user.UsedSeconds[day]/60)),
+				OvertimeMinutes: uint32(max(0, user.OvertimeSeconds[day]/60)),
 				IsAdmin:         isAdmin,
 			})
+		}
+		// The open request rides on the newest day's report, and is repeated until answered.
+		if open != nil {
+			request.Logins[len(request.Logins)-1].OpenRequest = &screentimev1.TimeRequest{
+				Id:          open.ID,
+				SpanMinutes: uint32(open.SpanMinutes),
+				Note:        open.Note,
+				Made:        timestamppb.New(open.Made),
+			}
 		}
 	}
 
@@ -133,6 +160,9 @@ func (p *Poller) store(before State, response *screentimev1.PollResponse) {
 			if command != screentimev1.Command_COMMAND_UNSPECIFIED {
 				p.queue(PendingCommand{UID: uid, Command: command})
 			}
+		}
+		if answered := login.GetRequestAnswer(); answered != nil {
+			p.counter.AnswerRequest(uid, answered.Id, requestStatesFromProto[answered.State], int(answered.GrantedMinutes))
 		}
 		answer, err := answerFromProto(login, response.ServerTime.AsTime())
 		if err != nil {

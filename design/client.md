@@ -140,7 +140,7 @@ Decided with the user on 2026-12-29 (T8).
   uid, urgency critical for the out-of-time notice. The root service runs
   `runuser -u <name> -- <own binary> notify --title=... --body=...` with a minimal environment and
   `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus`; the hidden `notify` subcommand calls
-  `org.freedesktop.Notifications.Notify` on that bus. Timeout 5 s, enforced by killing the whole
+  `org.freedesktop.Notifications.Notify` on that bus. Timeout 5 s (65 s for a notice with an action, see Time requests), enforced by killing the whole
   process group of `runuser` (its child outlives a kill of `runuser` alone); a failure is logged
   as a warning and never stops enforcement. Other sessions with a TTY (text console, SSH pty) get a
   `wall`-style line written to the device, opened write-only with `O_NOCTTY|O_NONBLOCK` and a 1 s write deadline (a terminal that does
@@ -149,6 +149,32 @@ Decided with the user on 2026-12-29 (T8).
   pty can't be reached.
 - **Dry run:** `screentime-client run --dry-run` logs every action at info level instead of
   doing it.
+
+## Time requests
+
+Decided with the user on 2026-12-30 (T15), see [applet.md](applet.md) for the socket side.
+
+- **Open request:** the socket's `request` stores one per uid in the state file (`request`: id,
+  span, note, made, state), replacing the one before. While it is pending the poller puts it on
+  the newest budget day's report of the uid, in every poll, until the answer shows it was decided
+  ([protocol.md](protocol.md)). A user with no counted time still reports it, on the answer's budget day with 0 minutes.
+- **Answer:** an answer whose id is the user's pending request and whose state is approved or
+  denied closes it (state `approved` or `denied`, with the granted minutes) and it stays in the
+  state file, so `status` shows it until the next request. An answer for another id, or still
+  pending, changes nothing. The grant itself arrives as usual with the answer's grant fields.
+- **Told once:** the enforcer tells a user who is logged in how the request ended, once ("Your
+  request for 1 hour was approved", "... was not approved", "... was approved for 30 min" if the
+  parent changed the span), by the usual notification path. The request is then marked
+  `notified` in the state; an answer that comes while nobody is logged in is told at the next
+  login.
+- **"Ask for more time" action:** the warning notifications (not the out-of-time notice) carry
+  this action. `notify --ask-for-time` adds it, then waits up to 60 s on the user's session bus for
+  `ActionInvoked` of its own notification id (or `NotificationClosed`), and on a click sends
+  `request 30` through the socket as the user, with no note. The root service doesn't wait for it:
+  it starts the helper beside the enforcer loop and logs only a failure (warning). Its timeout is
+  65 s, not the 5 s of the other notifications: those 5 s would kill the helper's process group
+  before anybody could click. The helper is killed when the service stops (its context ends; shutdown waits for it to be gone), so a click
+  after a client restart is lost, and so is one after the 60 s.
 
 ## Login check
 

@@ -35,6 +35,8 @@ type Request struct {
 	// GrantedMinutes is the span the parent granted, 0 meaning the rest of the day; it only means
 	// something once State is approved.
 	GrantedMinutes int `json:"granted_minutes,omitempty"`
+	// Notified is set once the user was told the answer, so it is told only once.
+	Notified bool `json:"notified,omitempty"`
 }
 
 // requestSpans are the spans a request may ask for, by the word the socket protocol uses.
@@ -66,4 +68,32 @@ func parseRequestArguments(arguments string) (spanMinutes int, note string, err 
 		return 0, "", errors.New("note has characters that can't be shown")
 	}
 	return spanMinutes, note, nil
+}
+
+// spanText names a span of minutes for the user; 0 is the rest of the budget day. The server has
+// its own copy, spanLabel in pkg/server/web_request.go: keep the wording of both in step.
+func spanText(minutes int) string {
+	switch {
+	case minutes == 0:
+		return "the rest of the day"
+	case minutes < 60 || minutes%60 != 0:
+		return fmt.Sprintf("%d min", minutes)
+	case minutes == 60:
+		return "1 hour"
+	default:
+		return fmt.Sprintf("%d hours", minutes/60)
+	}
+}
+
+// outcomeMessage tells the user how the parent answered the request.
+func (r Request) outcomeMessage() string {
+	asked := spanText(r.SpanMinutes)
+	switch {
+	case r.State == RequestDenied:
+		return fmt.Sprintf("Your request for %s was not approved", asked)
+	case r.GrantedMinutes != r.SpanMinutes:
+		return fmt.Sprintf("Your request for %s was approved for %s", asked, spanText(r.GrantedMinutes))
+	default:
+		return fmt.Sprintf("Your request for %s was approved", asked)
+	}
 }

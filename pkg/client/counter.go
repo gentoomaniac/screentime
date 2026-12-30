@@ -91,6 +91,35 @@ func (c *Counter) SetRequest(uid uint32, request Request) {
 	c.user(uid).Request = &request
 }
 
+// AnswerRequest records the parent's answer to the user's request with the given id, once: an
+// answer for another request, an answered one or a state that is no answer is ignored.
+// grantedMinutes is the span of the grant, 0 for the rest of the day.
+func (c *Counter) AnswerRequest(uid uint32, id string, state RequestState, grantedMinutes int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	user := c.state.Users[uid]
+	if user == nil || user.Request == nil || user.Request.ID != id || user.Request.State != RequestPending {
+		return
+	}
+	if state != RequestApproved && state != RequestDenied {
+		return
+	}
+	answered := *user.Request
+	answered.State, answered.GrantedMinutes = state, grantedMinutes
+	user.Request = &answered
+}
+
+// MarkRequestNotified records that the user was told how the request with the given id ended.
+func (c *Counter) MarkRequestNotified(uid uint32, id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if user := c.state.Users[uid]; user != nil && user.Request != nil && user.Request.ID == id {
+		notified := *user.Request
+		notified.Notified = true
+		user.Request = &notified
+	}
+}
+
 // Report is State.Report for the counted state.
 func (c *Counter) Report(uid uint32, now time.Time) (StatusReport, error) {
 	c.mu.Lock()

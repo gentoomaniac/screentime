@@ -161,10 +161,10 @@ func TestEnforcerWarnsBeforeAGrantEnds(t *testing.T) {
 	e.wantCalls()
 	e.clock.wall = time.Date(2026, 12, 29, 12, 21, 0, 0, time.UTC)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: Screen time ends at 12:30")
+	e.wantCalls("notify 1000 critical=false ask=true: Screen time ends at 12:30")
 	e.clock.wall = time.Date(2026, 12, 29, 12, 29, 0, 0, time.UTC)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: Screen time ends at 12:30")
+	e.wantCalls("notify 1000 critical=false ask=true: Screen time ends at 12:30")
 }
 
 func TestEnforcerWarnsOfTheGrantEndPastAChangeThatLeavesUseAllowed(t *testing.T) {
@@ -176,7 +176,7 @@ func TestEnforcerWarnsOfTheGrantEndPastAChangeThatLeavesUseAllowed(t *testing.T)
 
 	e.clock.wall = time.Date(2026, 12, 29, 12, 21, 0, 0, time.UTC)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: Screen time ends at 12:30")
+	e.wantCalls("notify 1000 critical=false ask=true: Screen time ends at 12:30")
 }
 
 func TestEnforcerLocksWhenTheGrantEnds(t *testing.T) {
@@ -187,10 +187,10 @@ func TestEnforcerLocksWhenTheGrantEnds(t *testing.T) {
 
 	e.clock.wall = time.Date(2026, 12, 29, 12, 29, 55, 0, time.UTC)
 	e.tick()
-	e.wantCalls("notify 1000 critical=false: Screen time ends at 12:30")
+	e.wantCalls("notify 1000 critical=false ask=true: Screen time ends at 12:30")
 	e.clock.advance(5 * time.Second)
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true: "+overNotice)
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
 }
 
 func TestEnforcerLocksDuringACountingGrantWithAnEmptyBudget(t *testing.T) {
@@ -201,5 +201,5 @@ func TestEnforcerLocksDuringACountingGrantWithAnEmptyBudget(t *testing.T) {
 	e.user(1000).Answer.Grant = grantUntil(13, 0, true)
 
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true: "+overNotice)
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
 }

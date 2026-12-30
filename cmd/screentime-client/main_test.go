@@ -192,6 +192,7 @@ func TestCommandLineIsValid(t *testing.T) {
 		{"status", "--json"},
 		{"status", "--json", "kid"},
 		{"request", "60", "--note", "homework"},
+		{"notify", "--title=Screen time", "--ask-for-time"},
 		{"--no-log-json", "run", "--dry-run"},
 	} {
 
