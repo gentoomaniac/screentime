@@ -80,8 +80,9 @@ func TestOverviewShowsWhatPollAnswers(t *testing.T) {
 	}
 	page := e.get("/").Body.String()
 	for _, want := range []string{
-		fmt.Sprintf("<strong>%d min left</strong> today (70 of 135 min used)", sharedLeft),
-		fmt.Sprintf("own budget: %d min left (25 of 60 used)", ownLeft),
+		fmt.Sprintf(`<text class="left" x="50" y="55">%d</text>`, sharedLeft),
+		"70 of 135 min used today",
+		fmt.Sprintf("laptop (uid 1001) has its own budget: %d min left (25 of 60 used)", ownLeft),
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("overview lacks %q:\n%s", want, page)
@@ -101,8 +102,8 @@ func TestOverviewShowsWhichLoginsAreOnAndWhichCanGetAroundTheLimits(t *testing.T
 
 	e.now = e.now.Add(loginIsOnWithin)
 	page := e.get("/").Body.String()
-	if got := strings.Count(page, "on now"); got != 2 {
-		t.Errorf("%d logins on now at the 2 minute mark, want 2:\n%s", got, page)
+	if got := strings.Count(page, "desktop · reported 2 min ago"); got != 1 {
+		t.Errorf("%d reporting lines for the desktop at the 2 minute mark, want 1:\n%s", got, page)
 	}
 	if got := strings.Count(page, "can get around the limits"); got != 1 {
 		t.Errorf("%d admin warnings, want 1 (uid 1001):\n%s", got, page)
@@ -110,8 +111,8 @@ func TestOverviewShowsWhichLoginsAreOnAndWhichCanGetAroundTheLimits(t *testing.T
 
 	e.now = e.now.Add(time.Second)
 	page = e.get("/").Body.String()
-	if strings.Contains(page, "on now") || !strings.Contains(page, "last seen Tue 12:00") {
-		t.Errorf("after 2 minutes and a second, want nobody on now and the last seen time:\n%s", page)
+	if strings.Contains(page, "reported") || !strings.Contains(page, "Last seen Tue 12:00 on desktop") {
+		t.Errorf("after 2 minutes and a second, want no computer reporting and the last seen time:\n%s", page)
 	}
 }
 
@@ -119,7 +120,7 @@ func TestOverviewShowsAChildWithoutLogins(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
 	page := e.get("/").Body.String()
-	for _, want := range []string{"Anna", "<strong>120 min left</strong> today (0 of 120 min used)", "No computers linked yet"} {
+	for _, want := range []string{"Anna", `<text class="left" x="50" y="55">120</text>`, "0 of 120 min used today", "No computers linked yet"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("overview lacks %q:\n%s", want, page)
 		}

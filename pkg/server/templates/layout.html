@@ -2,7 +2,9 @@
 {{define "grant"}}
 {{if .Until}}<p class="on">Unlocked until {{.Until}}, {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}.</p>
 <form method="post" action="/children/{{.ChildID}}/grant/end">{{template "csrf" .}}<button>End now</button></form>{{end}}
-<form method="post" action="/children/{{.ChildID}}/grant">
+{{template "unlock" .}}
+{{end}}
+{{define "unlock"}}<form method="post" action="/children/{{.ChildID}}/grant">
 {{template "csrf" .}}
 <button name="span" value="15">Unlock 15 min</button>
 <button name="span" value="30">30 min</button>

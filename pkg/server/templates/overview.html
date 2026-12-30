@@ -1,25 +1,55 @@
 {{define "content"}}
-{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
-{{range .Children}}
-<section>
-<h2><a href="/children/{{.ID}}">{{.Name}}</a></h2>
-<p><strong>{{.Left}} min left</strong> today ({{.Used}} of {{.Budget}} min used)</p>
-{{if .Overtime}}<p class="warning">Used {{.Overtime}} min after time was up</p>{{end}}
-{{template "request" .Request}}
-{{template "grant" .Grant}}
-{{if .Logins}}
-<table>
-{{range .Logins}}
-<tr>
-<td>{{.Computer}} (uid {{.UID}})</td>
-<td>{{if .On}}<span class="on">on now</span>{{else}}last seen {{.LastSeen}}{{end}}
-{{if .OwnBudget}}<br>own budget: {{.Left}} min left ({{.Used}} of {{.Budget}} used){{end}}
-{{if .IsAdmin}}<br><span class="warning">Has admin rights: can get around the limits</span>{{end}}</td>
-</tr>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{if .Requests}}
+<section class="requests" aria-labelledby="requests-title">
+<h2 id="requests-title">Asking for more time</h2>
+{{range .Requests}}
+<div class="request-row">
+<p><strong>{{.ChildName}}</strong> asks for {{.Span}}{{if .Note}} · {{.Note}}{{end}} · <small>{{.Made}}</small></p>
+<div class="actions">
+<a class="button" href="/children/{{.ChildID}}?approve={{.RequestID}}">Review</a>
+<form class="inline" method="post" action="/children/{{.ChildID}}/request/deny">{{template "csrf" .}}<input type="hidden" name="request" value="{{.RequestID}}"><button class="text">Deny</button></form>
+</div>
+</div>
 {{end}}
-</table>
-{{else}}<p>No computers linked yet.</p>{{end}}
 </section>
+{{end}}
+{{range .Children}}
+<article class="child-card" aria-labelledby="child-{{.ID}}">
+<header><h2 id="child-{{.ID}}"><a href="/children/{{.ID}}">{{.Name}}</a></h2></header>
+<div class="child-time">
+<svg class="ring ring-{{.State}}" viewBox="0 0 100 100" role="img" aria-label="{{.Left}} minutes left">
+<circle class="track" cx="50" cy="50" r="42"/>
+{{if ne .RingFill "0.0"}}<circle class="progress" cx="50" cy="50" r="42" stroke-dasharray="{{.RingFill}} 264"/>{{end}}
+<text class="left" x="50" y="55">{{.Left}}</text>
+<text class="unit" x="50" y="72">min left</text>
+</svg>
+<div>
+{{if .StateText}}<p class="state state-{{.State}}">{{template "icon" "warning"}} {{.StateText}}</p>{{end}}
+<p>{{.Used}} of {{.Budget}} min used today</p>
+{{if .Overtime}}<p class="warning">Used {{.Overtime}} min after time was up</p>{{end}}
+</div>
+</div>
+<ul class="child-lines">
+{{range .OwnLogins}}<li>{{template "icon" "person_add"}}<span>{{.Computer}} (uid {{.UID}}) has its own budget: {{.Left}} min left ({{.Used}} of {{.Budget}} used)</span></li>
+{{end}}
+{{with .Grant}}{{if .Until}}<li>{{template "icon" "lock_open"}}<span>Unlocked until {{.Until}} · {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}</span>
+<form class="inline" method="post" action="/children/{{.ChildID}}/grant/end">{{template "csrf" .}}<button class="text">End</button></form></li>{{end}}{{end}}
+{{range .Reporting}}<li>{{template "icon" "computer"}}<span>{{.Name}} · reported {{.Ago}}</span></li>
+{{end}}
+{{range .Admins}}<li class="warning">{{template "icon" "warning"}}<span>{{.}} has admin rights: can get around the limits</span></li>
+{{end}}
+{{if not .Linked}}<li class="muted">No computers linked yet.</li>
+{{else if .LastSeen}}<li class="muted">{{template "icon" "schedule"}}<span>{{.LastSeen}}</span></li>{{end}}
+</ul>
+<div class="child-actions">
+<a class="button" href="/children/{{.ID}}#minutes">Add minutes</a>
+<details class="unlock">
+<summary class="button quiet">Unlock…</summary>
+{{template "unlock" .Grant}}
+</details>
+</div>
+</article>
 {{else}}
 <p>No children yet.</p>
 {{end}}
@@ -29,7 +59,7 @@
 {{template "csrf" .}}
 <label for="name">Name</label>
 <input id="name" type="text" name="name">
-<p><button>Add child</button></p>
+<p><button>{{template "icon" "person_add"}} Add child</button></p>
 </form>
 </section>
 {{end}}

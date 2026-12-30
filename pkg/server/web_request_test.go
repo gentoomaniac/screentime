@@ -29,10 +29,14 @@ func TestPagesShowAPendingRequestEscaped(t *testing.T) {
 	e.logIn()
 	e.askForTime("r1", 60, "finishing <b>homework</b>")
 
-	for _, path := range []string{"/", e.childPath()} {
+	asks := map[string]string{
+		"/":           "<strong>Anna</strong> asks for 1 hour · finishing &lt;b&gt;homework&lt;/b&gt; · <small>Tue 11:59</small>",
+		e.childPath(): "Anna asks for 1 hour: finishing &lt;b&gt;homework&lt;/b&gt; <small>(made Tue 11:59)</small>",
+	}
+	for path, asked := range asks {
 		page := e.get(path).Body.String()
 		for _, want := range []string{
-			"Anna asks for 1 hour: finishing &lt;b&gt;homework&lt;/b&gt; <small>(made Tue 11:59)</small>",
+			asked,
 			`href="/children/1?approve=r1"`,
 			`action="/children/1/request/deny"`, `name="request" value="r1"`,
 		} {

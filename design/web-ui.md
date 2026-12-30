@@ -68,7 +68,13 @@ Charts keep their non-colour patterns.
 ## Phases
 
 1. **Shell:** Beer CSS vendored, theme tokens, navigation (bottom bar / rail), overview cards,
-   snackbar feedback; every existing POST kept.
+   snackbar feedback; every existing POST kept. **Done (T21):** Beer CSS 5.0.3 (CSS only, no
+   Beer JavaScript) vendored under `static/vendor/beercss-5.0.3/` without its CDN/font rules;
+   icons are an SVG sprite (`static/icons.svg`, Material icons, Apache 2.0) instead of the
+   450 KB icon font; `scripts/vendor-web-assets.sh` and `scripts/theme-tokens.mjs` rebuild them.
+   The theme choice lives in the browser's localStorage (`theme.js`, blocking at the top of
+   `<body>`). Add minutes and Unlock… still use the child page's form and the preset buttons
+   (Unlock… is a `<details>`) until phase 2.
 2. **Decisions:** request review form from push, Unlock and Add minutes as dialogs, ⋮ menus,
    confirmation dialogs.
 3. **Child tabs and rules editor:** Today / Rules / Statistics, the time picker, structured windows,

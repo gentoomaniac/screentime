@@ -118,9 +118,9 @@ func TestPagesOfferGrantsAndShowTheActiveOne(t *testing.T) {
 	}
 
 	e.post(e.childPath()+"/grant", url.Values{"span": {"30"}})
-	for _, path := range []string{"/", e.childPath()} {
+	for path, line := range map[string]string{"/": "Unlocked until Tue 12:30 · doesn't count toward the limit", e.childPath(): "Unlocked until Tue 12:30, doesn't count toward the limit."} {
 		page := e.get(path).Body.String()
-		for _, want := range []string{"Unlocked until Tue 12:30, doesn't count toward the limit.", `action="/children/1/grant/end"`} {
+		for _, want := range []string{line, `action="/children/1/grant/end"`} {
 			if !strings.Contains(page, want) {
 				t.Errorf("GET %s lacks %q:\n%s", path, want, page)
 			}
@@ -128,7 +128,7 @@ func TestPagesOfferGrantsAndShowTheActiveOne(t *testing.T) {
 	}
 
 	e.post(e.childPath()+"/grant", url.Values{"span": {"15"}, "counts": {"1"}})
-	if page := e.get("/").Body.String(); !strings.Contains(page, "Unlocked until Tue 12:15, counts toward the limit.") {
+	if page := e.get("/").Body.String(); !strings.Contains(page, "Unlocked until Tue 12:15 · counts toward the limit") {
 		t.Errorf("overview lacks the counting grant:\n%s", page)
 	}
 
