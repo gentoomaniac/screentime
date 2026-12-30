@@ -54,11 +54,16 @@ type ServeCmd struct {
 	Listen   string `env:"SCREENTIME_LISTEN" default:":8443" help:"Address to listen on."`
 	TimeZone string `env:"SCREENTIME_TIME_ZONE" help:"IANA time zone of the rules, e.g. Europe/Berlin. Default: the machine's."`
 	// The push services may show this to whoever runs the server, if its notifications cause trouble.
-	PushContact string `env:"SCREENTIME_PUSH_CONTACT" default:"https://github.com/gentoomaniac/screentime" help:"Contact the push services may use: an https URL or an e-mail address."`
+	PushContact    string   `env:"SCREENTIME_PUSH_CONTACT" default:"https://github.com/gentoomaniac/screentime" help:"Contact the push services may use: an https URL or an e-mail address."`
+	TrustedProxies []string `env:"SCREENTIME_TRUSTED_PROXIES" help:"Addresses or CIDR ranges of reverse proxies in front of the server, e.g. 172.16.0.0/12. Their X-Forwarded-For header names the client of a login, for the rate limit. Default: none, the connection's address is used."`
 }
 
 func (c *ServeCmd) Run(data *DataConfig) error {
 	location, err := server.LoadLocation(c.TimeZone)
+	if err != nil {
+		return err
+	}
+	trustedProxies, err := server.ParseTrustedProxies(c.TrustedProxies)
 	if err != nil {
 		return err
 	}
@@ -80,7 +85,7 @@ func (c *ServeCmd) Run(data *DataConfig) error {
 
 	mux := http.NewServeMux()
 	mux.Handle(screentimev1connect.NewClientServiceHandler(&server.ClientService{Store: db, Location: location, Now: time.Now, Pusher: pusher}))
-	server.NewWeb(db, location, time.Now, server.Fingerprint(cert), pusher).Register(mux)
+	server.NewWeb(db, location, time.Now, server.Fingerprint(cert), pusher, trustedProxies).Register(mux)
 	httpServer := &http.Server{
 		Addr:              c.Listen,
 		Handler:           mux,

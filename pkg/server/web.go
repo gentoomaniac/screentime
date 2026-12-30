@@ -8,6 +8,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"time"
@@ -35,24 +36,28 @@ type Web struct {
 	fingerprint string // of the server certificate, shown when a computer is added
 	pusher      *Pusher
 
-	sessions    *sessions
-	limiter     *loginLimiter
-	bcryptSlots chan struct{}
-	pages       map[string]*template.Template
+	sessions *sessions
+	limiter  *loginLimiter
+	// trustedProxies are the reverse proxies whose X-Forwarded-For header names the client.
+	trustedProxies []netip.Prefix
+	bcryptSlots    chan struct{}
+	pages          map[string]*template.Template
 }
 
-// NewWeb makes the web page. Times are shown in location.
-func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fingerprint string, pusher *Pusher) *Web {
+// NewWeb makes the web page. Times are shown in location. Requests from trustedProxies are
+// attributed to the client in their X-Forwarded-For header (see clientAddr).
+func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fingerprint string, pusher *Pusher, trustedProxies []netip.Prefix) *Web {
 	w := &Web{
-		store:       db,
-		location:    location,
-		now:         now,
-		fingerprint: fingerprint,
-		pusher:      pusher,
-		sessions:    newSessions(),
-		limiter:     newLoginLimiter(),
-		bcryptSlots: make(chan struct{}, maxParallelBcrypt),
-		pages:       map[string]*template.Template{},
+		store:          db,
+		location:       location,
+		now:            now,
+		fingerprint:    fingerprint,
+		pusher:         pusher,
+		sessions:       newSessions(),
+		limiter:        newLoginLimiter(),
+		trustedProxies: trustedProxies,
+		bcryptSlots:    make(chan struct{}, maxParallelBcrypt),
+		pages:          map[string]*template.Template{},
 	}
 	for _, name := range []string{"login", "setup", "overview", "child", "computers", "computer_added", "settings"} {
 		w.pages[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
@@ -206,7 +211,7 @@ func (w *Web) showLogin(rw http.ResponseWriter, r *http.Request, _ string) {
 
 func (w *Web) login(rw http.ResponseWriter, r *http.Request, passwordHash string) {
 	now := w.now()
-	client := clientKey(r.RemoteAddr)
+	client := clientKey(clientAddr(r, w.trustedProxies))
 	// Read the (size-capped) form first: a client that sends its body slowly must not hold a
 	// bcrypt slot while it does.
 	password := r.PostFormValue("password")

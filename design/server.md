@@ -51,8 +51,14 @@ project already has both; ask there when we get to it).
 - **Rate limiting:** 5 failed logins per client in 15 minutes, in memory, then logins from that
   client are refused until the window has passed; a right password clears the client's count.
   Each attempt is counted before the password is checked, so parallel guesses cannot slip
-  through. A client is the TCP peer's address, with IPv6 grouped by /64; behind a reverse proxy
-  every login shares the proxy's address. There is no limit over all clients together, so a
+  through. A client is the TCP peer's address, with IPv6 grouped by /64. Behind a reverse proxy
+  that is the proxy for everybody, so `--trusted-proxies` / `SCREENTIME_TRUSTED_PROXIES` lists
+  the proxies' addresses or CIDR ranges (empty by default): for a request from one of them the
+  client is the first address in `X-Forwarded-For` that is not a trusted proxy, read from the
+  right, since only what the proxies appended can be believed. An entry that is no address ends
+  the reading, as does a header of trusted proxies only: the answer is then the last trusted
+  address read (the leftmost), or the peer. A request from anyone else keeps its peer address,
+  whatever the header says. There is no limit over all clients together, so a
   child on the home network cannot lock the parent out. The CPU is protected instead: at most 2
   bcrypt checks run at a time, the other logins wait.
 - **Pages:** overview, one page per child, computers. Server-rendered with `html/template` (never cached), JavaScript

@@ -3,7 +3,6 @@ package server
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -97,18 +96,9 @@ type loginLimiter struct {
 
 func newLoginLimiter() *loginLimiter { return &loginLimiter{attempts: map[string][]time.Time{}} }
 
-// clientKey names the client an address belongs to: the host, with IPv6 addresses grouped by
-// their /64, since one machine usually has a whole /64 to choose from.
-func clientKey(remoteAddr string) string {
-	host, _, err := net.SplitHostPort(remoteAddr)
-	if err != nil {
-		host = remoteAddr
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return host
-	}
-	addr = addr.Unmap()
+// clientKey names the client an address belongs to: the address, with IPv6 addresses grouped
+// by their /64, since one machine usually has a whole /64 to choose from.
+func clientKey(addr netip.Addr) string {
 	if addr.Is6() {
 		return netip.PrefixFrom(addr, 64).Masked().String()
 	}

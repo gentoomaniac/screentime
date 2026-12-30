@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -65,7 +66,7 @@ func newWebEnv(t testing.TB) *webEnv {
 		}
 	})
 	e.pusher = newTestPusher(t, db)
-	e.web = NewWeb(db, time.UTC, func() time.Time { return e.now }, "AB:CD", e.pusher)
+	e.web = NewWeb(db, time.UTC, func() time.Time { return e.now }, "AB:CD", e.pusher, nil)
 	e.mux = http.NewServeMux()
 	e.web.Register(e.mux)
 
@@ -390,6 +391,29 @@ func TestIPv6ClientsAreGroupedBy64(t *testing.T) {
 		if rec := e.tryLogin(testPassword, ip); rec.Code != want {
 			t.Errorf("%s = %d, want %d", ip, rec.Code, want)
 		}
+	}
+}
+
+func TestLoginsBehindATrustedProxyAreRateLimitedPerForwardedClient(t *testing.T) {
+	e := newWebEnv(t)
+	e.web.trustedProxies = []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12")}
+	login := func(password, forwardedFor string) int {
+		return e.serve(request{
+			method: http.MethodPost, path: "/login", form: url.Values{"password": {password}},
+			ip: "172.18.0.2", header: map[string]string{"X-Forwarded-For": forwardedFor},
+		}).Code
+	}
+	for i := range maxFailuresPerIP {
+		// The client writes a different address to the left each time; the proxy appends the real one.
+		if code := login("wrong", fmt.Sprintf("6.6.6.%d, 198.51.100.7", i)); code != http.StatusUnauthorized {
+			t.Fatalf("failure %d = %d, want 401", i+1, code)
+		}
+	}
+	if code := login(testPassword, "6.6.6.99, 198.51.100.7"); code != http.StatusTooManyRequests {
+		t.Errorf("the blocked client = %d, want 429", code)
+	}
+	if code := login(testPassword, "198.51.100.8"); code != http.StatusSeeOther {
+		t.Errorf("another client behind the same proxy = %d, want it to log in", code)
 	}
 }
 

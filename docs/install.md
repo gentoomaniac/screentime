@@ -42,9 +42,9 @@ Open `https://<server>:8443/` in a browser (the browser warns about the self-sig
 compare its fingerprint with the one printed).
 
 Access from outside the home network is not built in. Put your own reverse proxy with TLS in
-front (then `SCREENTIME_LISTEN=127.0.0.1:8443`, and the proxy must pass the client's address:
-see the rate limit in [design/server.md](../design/server.md)), or reach it over a VPN. Don't
-forward the port to the internet as it is.
+front (then `SCREENTIME_LISTEN=127.0.0.1:8443` and `SCREENTIME_TRUSTED_PROXIES=127.0.0.1`, so
+the login rate limit sees each client: see the notes on a reverse proxy in the Docker section),
+or reach it over a VPN. Don't forward the port to the internet as it is.
 
 ## Server as a Docker container
 
@@ -93,6 +93,13 @@ docker run -d --name screentime-server --restart unless-stopped \
   that connect through such a proxy leave `fingerprint` out of their config, so they check the
   proxy's certificate against the system's CAs; the fingerprint `add-computer` prints is the
   self-signed certificate behind the proxy and is of no use to them.
+- **Rate limit behind a proxy.** The login limit (5 wrong passwords in 15 minutes) counts per
+  client address. Behind a proxy that is the proxy's address for everybody, so one child's
+  wrong guesses lock the parents out too. Set `SCREENTIME_TRUSTED_PROXIES` to the proxy's
+  address or range (for Traefik in Docker, the Docker networks' `172.16.0.0/12`, or better the
+  one network's subnet) and the server uses the client address from the proxy's
+  `X-Forwarded-For` header instead. List only the proxy: anyone in that range can name any
+  client address.
 
 ## Notifications on a phone (optional)
 
