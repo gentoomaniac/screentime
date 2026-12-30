@@ -25,7 +25,7 @@
     <g font-family="'Inter','Noto Sans','Segoe UI','Helvetica Neue',Arial,sans-serif" fill="#ffffff">
       <text x="300" y="158" font-size="84" font-weight="700" letter-spacing="-1.5">screentime</text>
       <text x="303" y="208" font-size="28" fill-opacity="0.88">Screen time limits for Linux families</text>
-      <text x="303" y="248" font-size="20" fill-opacity="0.65">KDE Plasma · one budget across all computers</text>
+      <text x="303" y="248" font-size="20" fill-opacity="0.65">Built on logind and PAM · one budget across all computers</text>
     </g>
 
     <!-- a little week: allowed time per day, like the applet's calendar -->

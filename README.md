@@ -9,12 +9,14 @@
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/gentoomaniac/screentime" alt="Go version"></a>
   <a href="https://goreportcard.com/report/github.com/gentoomaniac/screentime"><img src="https://goreportcard.com/badge/github.com/gentoomaniac/screentime" alt="Go Report Card"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/gentoomaniac/screentime" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20KDE%20Plasma%206-1f5fb8" alt="Platform: Linux, KDE Plasma 6">
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20systemd-1f5fb8" alt="Platform: Linux with systemd">
 </p>
 
 Screen time limits for children's Linux accounts, with a budget shared across all computers of a
-household and a web page for the parents. Modelled on Microsoft Family Safety screen time; KDE
-Plasma is the main desktop, Gentoo and Arch with systemd the targets.
+household and a web page for the parents. Modelled on Microsoft Family Safety screen time. It
+works on the system level, through logind sessions and PAM, so any desktop, the text console and
+SSH are covered; KDE Plasma gets a panel applet and desktop notifications. Gentoo and Arch with
+systemd are the targets.
 
 Work in progress: the design is in [design/](design/overview.md).
 
