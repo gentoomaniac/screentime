@@ -188,6 +188,10 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 	if err != nil {
 		return childPage{}, err
 	}
+	grant, err := w.grantControlsFor(tx, csrf, child, input, status, unlockMinutes)
+	if err != nil {
+		return childPage{}, err
+	}
 	return childPage{
 		page:       w.loggedInPage(r, "overview", child.Name, csrf),
 		ID:         child.ID,
@@ -195,7 +199,7 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 		BudgetDay:  status.BudgetDay,
 		Left:       status.MinutesLeft,
 		Overtime:   overtimeDays,
-		Grant:      w.grantControlsFor(csrf, child, input, status),
+		Grant:      grant,
 		Statistics: child.Statistics,
 		Request:    request,
 		Form:       formOfChild(child),
@@ -305,7 +309,8 @@ func (w *Web) addMinutes(rw http.ResponseWriter, r *http.Request, csrf string) {
 	})
 }
 
-// grantControls is what the overview and the child page need to show and change a child's grant.
+// grantControls is what the overview and the child page need to show and change a child's grant,
+// and to fill the form that sets a new one.
 type grantControls struct {
 	CSRF      string
 	ChildID   int64
@@ -314,6 +319,21 @@ type grantControls struct {
 	// counts toward the limit.
 	Until  string
 	Counts bool
+	// Spans are the lengths the form offers, each with the time it would end now; ChosenEnd is the
+	// end of the one chosen.
+	Spans     []spanChoice
+	ChosenEnd string
+	// BudgetUsedUp says that every budget that applies to the child's logins is empty, so a grant
+	// that counts adds no time.
+	BudgetUsedUp bool
+}
+
+// spanChoice is a length of a grant the form offers, as the form posts it and as the page says it.
+type spanChoice struct {
+	Value, Label string
+	// End is when a grant of this length, set now, would end.
+	End    string
+	Chosen bool
 }
 
 // untilText says when a grant ends: the time of day, with the weekday if it is not today.
@@ -332,14 +352,69 @@ func countingText(counts bool) string {
 	return "doesn't count toward the limit"
 }
 
-func (w *Web) grantControlsFor(csrf string, child store.Child, input rules.Input, status rules.Status) grantControls {
+// restOfDayEnd is when the budget day budgetDay ends: the child's next reset.
+func (w *Web) restOfDayEnd(child store.Child, budgetDay string) (time.Time, error) {
+	day, err := time.ParseInLocation(time.DateOnly, budgetDay, w.location)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Date(day.Year(), day.Month(), day.Day()+1, 0, child.Rules.ResetMinute, 0, 0, w.location), nil
+}
+
+// grantControlsFor makes the grant controls of the child. The form offers the six spans, with the
+// one of chosenMinutes chosen (0 is the rest of the day).
+func (w *Web) grantControlsFor(tx *store.Tx, csrf string, child store.Child, input rules.Input, status rules.Status, chosenMinutes int) (grantControls, error) {
+	now := w.now()
 	controls := grantControls{CSRF: csrf, ChildID: child.ID, ChildName: child.Name}
 	if status.GrantActive {
-		controls.Until = input.Grant.Until.In(w.location).Format("Mon 15:04")
+		controls.Until = w.untilText(input.Grant.Until, now)
 		controls.Counts = input.Grant.Counts
 	}
-	return controls
+	for _, minutes := range requestSpans {
+		until := now.Add(time.Duration(minutes) * time.Minute)
+		if minutes == 0 {
+			var err error
+			if until, err = w.restOfDayEnd(child, status.BudgetDay); err != nil {
+				return grantControls{}, err
+			}
+		}
+		choice := spanChoice{Value: spanValue(minutes), Label: spanButtonLabel(minutes), End: w.untilText(until, now), Chosen: minutes == chosenMinutes}
+		controls.Spans = append(controls.Spans, choice)
+		if choice.Chosen {
+			controls.ChosenEnd = choice.End
+		}
+	}
+	var err error
+	controls.BudgetUsedUp, err = w.budgetsUsedUp(tx, child, status)
+	return controls, err
 }
+
+// budgetsUsedUp says whether the shared budget and the own budget of every login are empty.
+func (w *Web) budgetsUsedUp(tx *store.Tx, child store.Child, shared rules.Status) (bool, error) {
+	if shared.MinutesLeft > 0 {
+		return false, nil
+	}
+	logins, err := tx.Logins()
+	if err != nil {
+		return false, err
+	}
+	for _, login := range logins {
+		if login.ChildID != child.ID || login.OwnBudget == nil {
+			continue
+		}
+		_, status, err := budgetStatus(tx, child, login, w.location, w.now())
+		if err != nil {
+			return false, err
+		}
+		if status.MinutesLeft > 0 {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// unlockMinutes is the span the Unlock dialog starts with.
+const unlockMinutes = 60
 
 // grantSpans are the lengths the page offers, by the value its buttons post. The other one,
 // "day", lasts until the end of the budget day.
@@ -359,11 +434,9 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 			if err != nil {
 				return nil, err
 			}
-			budgetDay, err := time.ParseInLocation(time.DateOnly, status.BudgetDay, w.location)
-			if err != nil {
+			if grant.Until, err = w.restOfDayEnd(*child, status.BudgetDay); err != nil {
 				return nil, err
 			}
-			grant.Until = time.Date(budgetDay.Year(), budgetDay.Month(), budgetDay.Day()+1, 0, child.Rules.ResetMinute, 0, 0, w.location)
 		} else {
 			return []string{"Unlock: choose 15 min, 30 min, 1 hour, 2 hours, 3 hours or the rest of the day"}, nil
 		}

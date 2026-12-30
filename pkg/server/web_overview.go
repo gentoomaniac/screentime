@@ -180,6 +180,10 @@ func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, []*req
 		if request != nil {
 			requests = append(requests, request)
 		}
+		grant, err := w.grantControlsFor(tx, csrf, child, input, status, unlockMinutes)
+		if err != nil {
+			return nil, nil, err
+		}
 		budget := input.Rules.BudgetMinutes[status.BudgetWeekday] + input.ExtraMinutes
 		state := ringStateOf(status.Allowed, status.MinutesLeft, child.WarningMinutes)
 		overview := childOverview{
@@ -194,7 +198,7 @@ func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, []*req
 			RingFill:  ringFill(status.MinutesLeft, budget),
 			// Absent from the map means none.
 			Overtime: overtime[status.BudgetDay],
-			Grant:    w.grantControlsFor(csrf, child, input, status),
+			Grant:    grant,
 		}
 		lastSeen := store.Login{}
 		lastSeenComputer := ""

@@ -13,13 +13,17 @@ parents, and the Connect API for the clients.
   above 0), and on the child's page a list of the last 7 budget days that have any, newest first. Days after
   the current budget day (reports of a client whose clock is ahead) are never shown.
   It only shows; nothing is locked harder because of it.
-- Add minutes for today.
+- Add minutes for today: a dialog (15, 30, 60 min presets and a number field).
 - Lock now / log out now.
-- Unlock for a time span (grants, `design/rules.md`): buttons "15 min", "30 min", "1 hour", "2 hours",
-  "3 hours" and "rest of the day" on the overview and the child's page, with a "counts toward the limit"
-  checkbox that is **checked by default**: forgetting it costs the child budget, not the parent's
-  limits. The active grant shows with its end time and kind, and an "end now" button. A new grant
-  replaces the old one; "rest of the day" ends at the child's next reset. The forms post to the
+- Unlock for a time span (grants, `design/rules.md`): a dialog on the overview and the child's page
+  with the six spans (15 min, 30 min, 1 hour, 2 hours, 3 hours, rest of the day; 1 hour chosen) and a
+  "counts toward the limit" checkbox that is **checked by default**: forgetting it costs the child
+  budget, not the parent's limits. It says what counting means, when the grant would end (the server
+  computes the end of every span; "rest of the day" ends at the child's next reset; the other spans
+  count from the moment the form is posted, so the shown time is "about") and which active grant it
+  replaces. When every budget that applies is used up, it says that a counting grant adds no
+  time; counting is never unticked for the parent. The active grant shows with its end time and kind,
+  and an "End…" button behind a confirmation. A new grant replaces the old one. The forms post to the
   child's page, which is where the redirect goes.
 - Time requests (T15, [applet.md](applet.md)): a child's pending request shows on the overview and
   the child page as "Anna asks for 1 hour: finishing homework" with the time it was made (notes are

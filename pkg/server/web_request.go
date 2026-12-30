@@ -24,11 +24,6 @@ type requestView struct {
 	Spans     []spanChoice
 }
 
-type spanChoice struct {
-	Value, Label string
-	Chosen       bool
-}
-
 // spanLabel names a span of minutes as the pages say it; 0 is the rest of the budget day. The
 // client has its own copy, spanText in pkg/client/request.go: keep the wording of both in step.
 func spanLabel(minutes int) string {
@@ -42,6 +37,14 @@ func spanLabel(minutes int) string {
 	default:
 		return fmt.Sprintf("%d hours", minutes/60)
 	}
+}
+
+// spanButtonLabel names a span as the buttons and choices of the pages do.
+func spanButtonLabel(minutes int) string {
+	if minutes == 0 {
+		return "Rest of the day"
+	}
+	return spanLabel(minutes)
 }
 
 // spanValue is what the grant form posts for a span of minutes.

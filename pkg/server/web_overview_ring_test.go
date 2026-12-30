@@ -152,8 +152,8 @@ func TestOverviewKeepsEveryActionReachable(t *testing.T) {
 	page := e.get("/").Body.String()
 
 	for _, want := range []string{
-		`href="/children/1#minutes"`, // Add minutes
-		`<summary class="button quiet">Unlock…</summary>`,
+		`data-opens="minutes-1"`, `name="minutes"`, // Add minutes
+		`data-opens="unlock-1"`,
 		`name="span" value="15"`, `name="span" value="day"`, // the unlock presets
 		`action="/children/1/grant/end"`,
 		`href="/children/1?approve=r1"`, `action="/children/1/request/deny"`,

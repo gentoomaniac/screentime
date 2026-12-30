@@ -5,13 +5,13 @@
 <h2>Today</h2>
 {{template "request" .Request}}
 <p>Budget day {{.BudgetDay}}: {{.Left}} min left on the shared budget.</p>
-<form method="post" action="/children/{{.ID}}/extra-minutes">
-{{template "csrf" .}}
-<label for="minutes">Add minutes for today</label>
-<input id="minutes" type="number" name="minutes" min="1" max="1440" value="15">
-<p><button>Add minutes</button></p>
-</form>
 {{template "grant" .Grant}}
+<p>
+<button type="button" data-opens="minutes-{{.ID}}">Add minutes…</button>
+<button type="button" class="quiet" data-opens="unlock-{{.ID}}">Unlock…</button>
+</p>
+{{template "minutes-dialog" .Grant}}
+{{template "unlock-dialog" .Grant}}
 <p>
 <button type="button" data-opens="lock-{{.ID}}">Lock now…</button>
 <button type="button" data-opens="logout-{{.ID}}">Log out now…</button>

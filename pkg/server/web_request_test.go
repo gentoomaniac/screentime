@@ -85,7 +85,7 @@ func TestApproveShowsTheGrantFormWithTheAskedSpan(t *testing.T) {
 	}
 
 	// Opening it changes nothing, and a request that is not the pending one gets no form.
-	if page := e.get(e.childPath() + "?approve=other").Body.String(); strings.Contains(page, `type="radio"`) {
+	if page := e.get(e.childPath() + "?approve=other").Body.String(); strings.Contains(page, `value="120" checked`) {
 		t.Errorf("a form for a request that isn't pending:\n%s", page)
 	}
 	if diff := cmp.Diff(before, e.dump()); diff != "" {

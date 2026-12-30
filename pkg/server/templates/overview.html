@@ -44,11 +44,10 @@
 {{else if .LastSeen}}<li class="muted">{{template "icon" "schedule"}}<span>{{.LastSeen}}</span></li>{{end}}
 </ul>
 <div class="child-actions">
-<a class="button" href="/children/{{.ID}}#minutes">Add minutes</a>
-<details class="unlock">
-<summary class="button quiet">Unlock…</summary>
-{{template "unlock" .Grant}}
-</details>
+<button type="button" data-opens="minutes-{{.ID}}">Add minutes…</button>
+<button type="button" class="quiet" data-opens="unlock-{{.ID}}">Unlock…</button>
+{{template "minutes-dialog" .Grant}}
+{{template "unlock-dialog" .Grant}}
 </div>
 </article>
 {{else}}

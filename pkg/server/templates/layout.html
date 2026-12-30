@@ -2,21 +2,49 @@
 {{define "grant"}}
 {{if .Until}}<p class="on">Unlocked until {{.Until}}, {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}.</p>
 <button type="button" data-opens="end-grant-{{.ChildID}}">End now…</button>{{template "end-grant" .}}{{end}}
-{{template "unlock" .}}
 {{end}}
 {{define "end-grant"}}{{template "confirm" (args "ID" (printf "end-grant-%d" .ChildID) "CSRF" .CSRF "Action" (printf "/children/%d/grant/end" .ChildID)
   "Title" (printf "End %s's unlock?" .ChildName) "Text" (printf "The rules apply to %s again at once, so the computers may lock or log out soon." .ChildName) "Button" "End unlock")}}{{end}}
-{{define "unlock"}}<form method="post" action="/children/{{.ChildID}}/grant">
-{{template "csrf" .}}
-<button name="span" value="15">Unlock 15 min</button>
-<button name="span" value="30">30 min</button>
-<button name="span" value="60">1 hour</button>
-<button name="span" value="120">2 hours</button>
-<button name="span" value="180">3 hours</button>
-<button name="span" value="day">Rest of the day</button>
-<label><input type="checkbox" name="counts" value="1" checked> counts toward the limit</label>
-</form>
+{{/* The span, the counting and what they mean, which the Unlock dialog and the review of a request share. */}}
+{{define "grant-fields"}}
+<fieldset class="spans">
+<legend>Unlock for</legend>
+{{range .Spans}}<label><input type="radio" name="span" value="{{.Value}}" data-end="{{.End}}"{{if .Chosen}} checked autofocus{{end}}> {{.Label}}</label>
+{{end}}</fieldset>
+<label><input type="checkbox" name="counts" value="1" checked aria-describedby="counts-help-{{.ChildID}}"> Counts toward the limit</label>
+<p class="help" id="counts-help-{{.ChildID}}">Counts: lifts the time windows, but the time still comes off the budget. Doesn't count: lifts the windows and the budget, and the time isn't counted.</p>
+{{if .BudgetUsedUp}}<p class="warning" data-used-up>{{.ChildName}} has no time left today, so an unlock that counts adds no time. Untick "Counts toward the limit" to let {{.ChildName}} on anyway.</p>{{end}}
+<p class="grant-end" aria-live="polite">Ends about <strong data-end-text>{{.ChosenEnd}}</strong>.{{if .Until}} Replaces the current unlock (until {{.Until}}).{{end}}</p>
 {{end}}
+{{define "unlock-dialog"}}<dialog id="unlock-{{.ChildID}}" aria-labelledby="unlock-{{.ChildID}}-title">
+<h2 id="unlock-{{.ChildID}}-title">Unlock {{.ChildName}}</h2>
+<form method="post" action="/children/{{.ChildID}}/grant" data-grant-form>
+{{template "csrf" .}}
+{{template "grant-fields" .}}
+<div class="dialog-actions">
+<button type="button" class="text" data-closes>Cancel</button>
+<button>Unlock</button>
+</div>
+</form>
+</dialog>{{end}}
+{{define "minutes-dialog"}}<dialog id="minutes-{{.ChildID}}" aria-labelledby="minutes-{{.ChildID}}-title">
+<h2 id="minutes-{{.ChildID}}-title">Add minutes for {{.ChildName}}</h2>
+<form method="post" action="/children/{{.ChildID}}/extra-minutes">
+{{template "csrf" .}}
+<p>Adds to {{.ChildName}}'s shared time for the rest of this budget day. Unlocking is separate.</p>
+<p class="presets">
+<button type="button" class="quiet" data-minutes="15">15 min</button>
+<button type="button" class="quiet" data-minutes="30">30 min</button>
+<button type="button" class="quiet" data-minutes="60">1 hour</button>
+</p>
+<label for="minutes-field-{{.ChildID}}">Minutes</label>
+<input id="minutes-field-{{.ChildID}}" type="number" name="minutes" min="1" max="1440" value="15" required autofocus>
+<div class="dialog-actions">
+<button type="button" class="text" data-closes>Cancel</button>
+<button>Add minutes</button>
+</div>
+</form>
+</dialog>{{end}}
 {{define "request"}}{{with .}}
 <div class="request">
 <p class="warning">{{.ChildName}} asks for {{.Span}}{{if .Note}}: {{.Note}}{{end}} <small>(made {{.Made}})</small></p>
@@ -78,5 +106,6 @@ and takes ID, CSRF, Action, Title, Text, Button and, if the POST needs one, Name
 {{with .Flash}}<div class="snackbar" id="snackbar" role="status">{{.}}</div>
 {{end}}<script src="/static/app.js" defer></script>
 <script src="/static/dialogs.js" defer></script>
+<script src="/static/forms.js" defer></script>
 </body>
 </html>{{end}}
