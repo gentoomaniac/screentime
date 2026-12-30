@@ -19,7 +19,7 @@ cd "$(dirname "$0")/.."
 BEERCSS_VERSION=5.0.3
 ICONS_VERSION=0.14.15
 # blocked-clock: Material has no clock with a block sign; a struck-through hourglass says "time is not available".
-ICONS="home computer settings add person_add schedule lock_open logout warning check_circle notifications more_vert blocked-clock=hourglass_disabled"
+ICONS="home computer settings add content_copy close keyboard_arrow_up keyboard_arrow_down person_add schedule lock_open logout warning check_circle notifications more_vert blocked-clock=hourglass_disabled"
 
 static=pkg/server/static
 work=${TMPDIR:-$HOME/.cache/screentime-work/tmp}/vendor-web-assets
