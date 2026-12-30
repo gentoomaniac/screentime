@@ -71,6 +71,7 @@ project already has both; ask there when we get to it).
   the overview come from the same function as the Poll answer. Every change is a POST followed
   by a redirect, except adding a computer: its token is not stored, so the response to that POST
   shows it once. Unlinking a login or removing a computer also deletes the usage it reported.
+  Pages and static files carry `X-Content-Type-Options: nosniff`.
   What a POST did is told by a snackbar on the page the redirect leads to: the message is kept in
   the logged-in session (not in a cookie the browser could make up), shown once, then forgotten.
 - A login's own budget is one number for every weekday on the web page; the store can hold one

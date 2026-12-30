@@ -508,6 +508,16 @@ func TestPagesAreNeverCached(t *testing.T) {
 	}
 }
 
+func TestPagesAndStaticFilesAreNotSniffed(t *testing.T) {
+	e := newWebEnv(t)
+	e.logIn()
+	for _, path := range []string{"/", "/login", "/static/app.js", "/static/icons.svg", "/sw.js", "/manifest.webmanifest"} {
+		if got := e.get(path).Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("GET %s: X-Content-Type-Options = %q, want nosniff", path, got)
+		}
+	}
+}
+
 func TestATemplateErrorGivesACleanServerError(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()

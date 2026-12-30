@@ -136,6 +136,7 @@ func (w *Web) render(rw http.ResponseWriter, status int, name string, data any) 
 	}
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rw.Header().Set("Cache-Control", "no-store")
+	rw.Header().Set("X-Content-Type-Options", "nosniff")
 	rw.WriteHeader(status)
 	_, _ = body.WriteTo(rw)
 }
