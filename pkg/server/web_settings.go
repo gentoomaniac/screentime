@@ -25,7 +25,7 @@ var retentionLabels = map[store.Retention]string{
 }
 
 func (w *Web) showSettings(rw http.ResponseWriter, r *http.Request, csrf string) {
-	data := settingsPage{page: w.loggedInPage(r, "Settings", csrf)}
+	data := settingsPage{page: w.loggedInPage(r, "settings", "Settings", csrf)}
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		retention, err := tx.Retention()
 		if err != nil {

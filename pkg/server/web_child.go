@@ -189,7 +189,7 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 		return childPage{}, err
 	}
 	return childPage{
-		page:       w.loggedInPage(r, child.Name, csrf),
+		page:       w.loggedInPage(r, "overview", child.Name, csrf),
 		ID:         child.ID,
 		Name:       child.Name,
 		BudgetDay:  status.BudgetDay,

@@ -31,87 +31,34 @@
 {{end}}
 </div>
 {{end}}{{end}}
+{{define "icon"}}<svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/static/icons.svg#{{.}}"></use></svg>{{end}}
 {{define "layout"}}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} - screentime</title>
-<meta name="theme-color" content="#1f5fb8">
+<meta name="theme-color" content="#f4fbfa">
 {{if .LoggedIn}}<meta name="csrf" content="{{.CSRF}}">
 {{end}}<link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-<style>
-:root {
-  color-scheme: light dark;
-  --fg: #222; --bg: #fafafa; --card: #fff; --line: #ddd; --warn: #8a4b00;
-  --ok: #1e8a52; --bad: #d03a3a; --wait: #b97a0f; --blue: #2f80ed;
-  --s0: #2f80ed; --s1: #8b5fd0; --s2: #1c8f9e; --s3: #b97a0f; --s4: #1f5fb8; --s5: #5aa9e6; --s6: #6b6bd6; --s7: #7a8a99;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fg: #e6e6e6; --bg: #181a1f; --card: #22252b; --line: #3a3e46; --warn: #f0b060;
-    --ok: #7ee0a8; --bad: #ec7070; --wait: #f0b955; --blue: #5b9cf5;
-    --s0: #5b9cf5; --s1: #b394e6; --s2: #5cc6d4; --s3: #f0b955; --s4: #8ab4f8; --s5: #7cc0f0; --s6: #9a9af0; --s7: #a3b1bf;
-  }
-}
-body { font-family: system-ui, sans-serif; margin: 0 auto; padding: 0 1rem 2rem; max-width: 40rem; line-height: 1.4; color: var(--fg); background: var(--bg); }
-nav { display: flex; gap: 1rem; align-items: center; padding: .75rem 0; border-bottom: 1px solid var(--line); }
-nav form { margin-left: auto; }
-section { background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .5rem 1rem 1rem; margin: 1rem 0; }
-label { display: block; margin: .5rem 0 .1rem; font-size: .9rem; }
-input, select, button { font: inherit; padding: .4rem .6rem; max-width: 100%; box-sizing: border-box; }
-input[type=text], input[type=password], input[type=number], select { width: 100%; }
-button { cursor: pointer; }
-table { border-collapse: collapse; width: 100%; }
-td, th { text-align: left; padding: .25rem .5rem .25rem 0; vertical-align: top; }
-.warning { color: var(--warn); font-weight: 600; }
-.error { color: var(--bad); }
-.on { color: var(--ok); }
-.request form { display: inline; }
-code { word-break: break-all; }
-/* The statistics graphs (pkg/server/charts) only name classes; the colours are here. */
-.chart { width: 100%; height: auto; font-size: 11px; }
-.chart text { fill: currentColor; }
-.chart .legend { font-size: 11px; }
-.chart .panel { font-weight: 600; }
-.chart .grid { stroke: currentColor; stroke-opacity: .18; }
-.chart .hit { fill: transparent; }
-.chart g:hover .hit { fill: currentColor; fill-opacity: .08; }
-.chart .budget, .chart .trend { fill: none; stroke: currentColor; stroke-width: 2; }
-.chart .budget { stroke-dasharray: 5 3; }
-.chart .trend { stroke: var(--warn); stroke-dasharray: 2 3; }
-.chart .overtime { fill: var(--warn); }
-.chart .heat { fill: var(--blue); stroke: currentColor; stroke-opacity: .12; }
-.chart .partial { fill-opacity: .45; }
-.chart .approved { fill: var(--ok); }
-.chart .denied { fill: url(#stripes); }
-.chart .pending { fill: var(--wait); stroke: currentColor; stroke-dasharray: 2 1.5; }
-.chart .granted { fill: var(--blue); }
-.chart .free { fill: url(#hatch); }
-.chart .denied-base { fill: var(--bad); }
-.chart .stripe { stroke: var(--card); }
-.chart .free-base { fill: var(--blue); fill-opacity: .3; }
-.chart .hatch { stroke: var(--blue); }
-.chart .s0 { fill: var(--s0); } .chart .s1 { fill: var(--s1); } .chart .s2 { fill: var(--s2); } .chart .s3 { fill: var(--s3); }
-.chart .s4 { fill: var(--s4); } .chart .s5 { fill: var(--s5); } .chart .s6 { fill: var(--s6); } .chart .s7 { fill: var(--s7); }
-.ranges a { margin-right: .75rem; }
-.ranges a[aria-current] { font-weight: 600; color: inherit; text-decoration: none; }
-.chart-data { margin: .25rem 0 1rem; font-size: .85rem; }
-.chart-data table { font-variant-numeric: tabular-nums; }
-.chart-empty { font-style: italic; }
-</style>
+<link rel="stylesheet" href="/static/vendor/beercss-5.0.3/beer.min.css">
+<link rel="stylesheet" href="/static/theme.css">
 </head>
 <body>
-{{if .LoggedIn}}<nav>
-<a href="/">Overview</a>
-<a href="/computers">Computers</a>
-<a href="/settings">Settings</a>
-<form method="post" action="/logout">{{template "csrf" .}}<button>Log out</button></form>
+<script src="/static/theme.js"></script>
+<div class="app{{if .LoggedIn}} with-nav{{end}}">
+{{if .LoggedIn}}<nav class="app-nav" aria-label="Main">
+<a href="/"{{if eq .Section "overview"}} aria-current="page"{{end}}><span class="nav-pill">{{template "icon" "home"}}</span>Overview</a>
+<a href="/computers"{{if eq .Section "computers"}} aria-current="page"{{end}}><span class="nav-pill">{{template "icon" "computer"}}</span>Computers</a>
+<a href="/settings"{{if eq .Section "settings"}} aria-current="page"{{end}}><span class="nav-pill">{{template "icon" "settings"}}</span>Settings</a>
 </nav>{{end}}
-<h1>{{.Title}}</h1>
-{{with .Flash}}<div class="snackbar active" id="snackbar" role="status">{{.}}</div>
-{{end}}
+<header class="app-bar"><h1>{{.Title}}</h1></header>
+<main class="app-content">
 {{template "content" .}}
+</main>
+</div>
+{{with .Flash}}<div class="snackbar" id="snackbar" role="status">{{.}}</div>
+{{end}}<script src="/static/app.js" defer></script>
 </body>
 </html>{{end}}

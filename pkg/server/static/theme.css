@@ -1,0 +1,315 @@
+/*
+ * The look of the parents' page: Material 3 colours (seed #006A6A teal, blue accents from the logo),
+ * the app shell, and what Beer CSS has no component for. Loaded after Beer CSS; theme.js puts
+ * the class "light" or "dark" on <body>, and without JavaScript the light tokens apply.
+ * The tokens come from scripts/theme-tokens.mjs.
+ */
+
+/* ---- Colour tokens (light) ---- */
+body,
+body.light {
+  --primary: #006a6a;
+  --on-primary: #ffffff;
+  --primary-container: #6ff7f6;
+  --on-primary-container: #004f4f;
+  --secondary: #4f5f7d;
+  --on-secondary: #ffffff;
+  --secondary-container: #d7e3ff;
+  --on-secondary-container: #374764;
+  --tertiary: #415e91;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #d7e3ff;
+  --on-tertiary-container: #284777;
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+  --on-error-container: #93000a;
+  --background: #f4fbfa;
+  --on-background: #161d1d;
+  --surface: #f4fbfa;
+  --on-surface: #161d1d;
+  --surface-variant: #dae5e4;
+  --on-surface-variant: #3f4948;
+  --outline: #6f7979;
+  --outline-variant: #bec9c8;
+  --shadow: #000000;
+  --scrim: #000000;
+  --inverse-surface: #2b3231;
+  --inverse-on-surface: #ecf2f1;
+  --inverse-primary: #4cdada;
+  --surface-dim: #d5dbda;
+  --surface-bright: #f4fbfa;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #eff5f4;
+  --surface-container: #e9efee;
+  --surface-container-high: #e3e9e9;
+  --surface-container-highest: #dde4e3;
+
+  /* Beyond Material: amber for "almost out" (the ring needs 3:1 on the surface, the text 4.5:1). */
+  --amber: #b36b00;
+  --on-surface-amber: #7a4300;
+  --chart-ok: #1e8a52;
+  --chart-wait: #b97a0f;
+  --chart-blue: #2f80ed;
+  --s0: #2f80ed; --s1: #8b5fd0; --s2: #1c8f9e; --s3: #b97a0f; --s4: #1f5fb8; --s5: #5aa9e6; --s6: #6b6bd6; --s7: #7a8a99;
+  color-scheme: light;
+}
+
+/* ---- Colour tokens (dark) ---- */
+body.dark {
+  --primary: #4cdada;
+  --on-primary: #003737;
+  --primary-container: #004f4f;
+  --on-primary-container: #6ff7f6;
+  --secondary: #b7c7ea;
+  --on-secondary: #20304c;
+  --secondary-container: #374764;
+  --on-secondary-container: #d7e3ff;
+  --tertiary: #abc7ff;
+  --on-tertiary: #0b305f;
+  --tertiary-container: #284777;
+  --on-tertiary-container: #d7e3ff;
+  --error: #ffb4ab;
+  --on-error: #690005;
+  --error-container: #93000a;
+  --on-error-container: #ffdad6;
+  --background: #0e1514;
+  --on-background: #dde4e3;
+  --surface: #0e1514;
+  --on-surface: #dde4e3;
+  --surface-variant: #3f4948;
+  --on-surface-variant: #bec9c8;
+  --outline: #889392;
+  --outline-variant: #3f4948;
+  --shadow: #000000;
+  --scrim: #000000;
+  --inverse-surface: #dde4e3;
+  --inverse-on-surface: #2b3231;
+  --inverse-primary: #006a6a;
+  --surface-dim: #0e1514;
+  --surface-bright: #343a3a;
+  --surface-container-lowest: #090f0f;
+  --surface-container-low: #161d1d;
+  --surface-container: #1a2121;
+  --surface-container-high: #252b2b;
+  --surface-container-highest: #2f3636;
+
+  --amber: #f0b955;
+  --on-surface-amber: #f0b955;
+  --chart-ok: #7ee0a8;
+  --chart-wait: #f0b955;
+  --chart-blue: #5b9cf5;
+  --s0: #5b9cf5; --s1: #b394e6; --s2: #5cc6d4; --s3: #f0b955; --s4: #8ab4f8; --s5: #7cc0f0; --s6: #9a9af0; --s7: #a3b1bf;
+  color-scheme: dark;
+}
+
+/* ---- Base ---- */
+body {
+  margin: 0;
+  background-color: var(--surface);
+  color: var(--on-surface);
+  line-height: 1.5;
+}
+
+a { color: var(--primary); }
+h1, h2, h3 { font-weight: 500; line-height: 1.25; }
+h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
+h3 { font-size: 1rem; margin: 1rem 0 .25rem; }
+p { margin: .5rem 0; }
+small { color: var(--on-surface-variant); }
+code { word-break: break-all; }
+hr { border: 0; border-top: 1px solid var(--outline-variant); margin: 1rem 0; }
+.error { color: var(--error); }
+.warning { color: var(--on-surface-amber); font-weight: 600; }
+.on { color: var(--primary); }
+.muted { color: var(--on-surface-variant); }
+
+/* ---- App shell: bottom navigation on phones, a rail from 840 px ---- */
+.app-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: var(--surface);
+  padding: .75rem 1rem;
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+}
+
+.app-bar { box-sizing: border-box; max-width: 44rem; margin: 0 auto; }
+.app-bar h1 { margin: 0; font-size: 1.375rem; font-weight: 500; }
+
+.app-content {
+  box-sizing: border-box;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 1rem 6rem;
+}
+
+.app-nav {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 20;
+  box-sizing: border-box;
+  display: flex;
+  gap: 0;
+  padding: 0;
+  block-size: 4.5rem;
+  background-color: var(--surface-container);
+}
+
+.app-nav a {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  min-inline-size: 3rem;
+  color: var(--on-surface-variant);
+  font-size: .75rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.app-nav .nav-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 4rem;
+  block-size: 2rem;
+  padding: .25rem 1.25rem;
+  box-sizing: border-box;
+  border-radius: 1rem;
+}
+
+.app-nav a[aria-current="page"] { color: var(--on-surface); }
+.app-nav a[aria-current="page"] .nav-pill { background-color: var(--secondary-container); color: var(--on-secondary-container); }
+.app-nav a:focus-visible { outline: 2px solid var(--primary); outline-offset: -4px; }
+
+@media (min-width: 840px) {
+  .app-nav {
+    inset: 0 auto 0 0;
+    inline-size: 5rem;
+    block-size: auto;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-block-start: 1rem;
+    gap: .75rem;
+  }
+  .app-nav a { flex: none; }
+  .app.with-nav { padding-inline-start: 5rem; }
+  .app-content { padding-block-end: 2rem; }
+}
+
+/* ---- Icons (the sprite /static/icons.svg) ---- */
+.icon { fill: currentColor; flex: none; }
+svg.icon-inline { inline-size: 1.25rem; block-size: 1.25rem; fill: currentColor; vertical-align: -.25rem; margin-inline-end: .25rem; }
+
+/* ---- Cards ---- */
+main > section,
+main > article {
+  margin: 1rem 0;
+  padding: 1rem;
+  border-radius: .75rem;
+  background-color: var(--surface-container-low);
+  box-shadow: none;
+}
+
+table { border-collapse: collapse; width: 100%; font-size: inherit; }
+td, th { text-align: start; padding: .25rem .5rem .25rem 0; vertical-align: top; }
+
+/* ---- Forms: outlined fields, Beer CSS buttons ---- */
+label { display: block; margin: .75rem 0 .25rem; font-size: .875rem; color: var(--on-surface-variant); }
+label:has(> input[type=checkbox], > input[type=radio]) { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; color: var(--on-surface); font-size: 1rem; margin: 0; }
+input[type=checkbox], input[type=radio] { inline-size: 1.25rem; block-size: 1.25rem; accent-color: var(--primary); flex: none; margin: 0; }
+input, select {
+  font: inherit;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: 3rem;
+  padding: .5rem .75rem;
+  color: var(--on-surface);
+  background-color: transparent;
+  border: 1px solid var(--outline);
+  border-radius: .25rem;
+}
+input[type=text], input[type=password], input[type=number], select { inline-size: 100%; }
+td input[type=number] { inline-size: 6rem; }
+input:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; border-color: var(--primary); }
+button, .button { cursor: pointer; margin: .25rem .25rem .25rem 0; }
+button:focus-visible, .button:focus-visible, summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.button { text-decoration: none; }
+/* Quiet actions: outlined and text buttons next to the filled one. */
+button.quiet, .button.quiet { background-color: transparent; color: var(--primary); box-shadow: none; border: 1px solid var(--outline); }
+button.text, .button.text { background-color: transparent; color: var(--primary); box-shadow: none; padding-inline: .75rem; }
+form.inline { display: inline; }
+fieldset { border: 1px solid var(--outline-variant); border-radius: .75rem; margin: .75rem 0; padding: .5rem 1rem; }
+legend { padding: 0 .5rem; color: var(--on-surface-variant); font-size: .875rem; }
+
+/* ---- Snackbar (Beer CSS positions it; its colours are the inverse tokens) ---- */
+.snackbar { inset-block-end: 5.5rem; }
+@media (min-width: 840px) { .snackbar { inset-block-end: 1.5rem; inset-inline-start: calc(50% + 2.5rem); } }
+
+/* ---- Overview ---- */
+.requests { background-color: var(--tertiary-container); color: var(--on-tertiary-container); }
+.requests a { color: inherit; }
+.request-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .5rem 0; }
+.request-row + .request-row { border-top: 1px solid var(--outline-variant); }
+.request-row p { flex: 1 1 14rem; margin: 0; }
+.request-row .actions { display: flex; align-items: center; }
+
+.child-card header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.child-card h2 a { color: inherit; text-decoration: none; }
+.child-time { display: flex; align-items: center; gap: 1rem; margin: .5rem 0; }
+.ring { inline-size: 6.5rem; block-size: 6.5rem; flex: none; }
+.ring .track { fill: none; stroke: var(--surface-variant); stroke-width: 9; }
+.ring .progress { fill: none; stroke: var(--primary); stroke-width: 9; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.ring .left { fill: var(--on-surface); font-size: 30px; font-weight: 600; text-anchor: middle; }
+.ring .unit { fill: var(--on-surface-variant); font-size: 12px; text-anchor: middle; }
+.ring-warning .progress { stroke: var(--amber); }
+.ring-out .progress { stroke: var(--error); }
+.child-time .state { font-weight: 600; margin: 0; }
+.state-warning { color: var(--on-surface-amber); }
+.state-out { color: var(--error); }
+.child-time p { margin: 0; }
+.child-lines { list-style: none; margin: .5rem 0; padding: 0; }
+.child-lines li { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; min-height: 2rem; }
+.child-lines li > svg { flex: none; }
+.child-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
+.child-actions button, .child-actions .button { margin: 0; }
+details.unlock { flex-basis: 100%; }
+details.unlock > summary { display: inline-flex; list-style: none; cursor: pointer; }
+details.unlock[open] > summary { margin-bottom: .5rem; }
+.theme-choice { margin-top: .5rem; }
+
+/* ---- The statistics graphs (pkg/server/charts only name classes; the colours are here) ---- */
+.chart { inline-size: 100%; block-size: auto; font-size: 11px; }
+.chart text { fill: currentColor; }
+.chart .legend { font-size: 11px; }
+.chart .panel { font-weight: 600; }
+.chart .grid { stroke: currentColor; stroke-opacity: .18; }
+.chart .hit { fill: transparent; }
+.chart g:hover .hit { fill: currentColor; fill-opacity: .08; }
+.chart .budget, .chart .trend { fill: none; stroke: currentColor; stroke-width: 2; }
+.chart .budget { stroke-dasharray: 5 3; }
+.chart .trend { stroke: var(--on-surface-amber); stroke-dasharray: 2 3; }
+.chart .overtime { fill: var(--on-surface-amber); }
+.chart .heat { fill: var(--chart-blue); stroke: currentColor; stroke-opacity: .12; }
+.chart .partial { fill-opacity: .45; }
+.chart .approved { fill: var(--chart-ok); }
+.chart .denied { fill: url(#stripes); }
+.chart .pending { fill: var(--chart-wait); stroke: currentColor; stroke-dasharray: 2 1.5; }
+.chart .granted { fill: var(--chart-blue); }
+.chart .free { fill: url(#hatch); }
+.chart .denied-base { fill: var(--error); }
+.chart .stripe { stroke: var(--surface-container-low); }
+.chart .free-base { fill: var(--chart-blue); fill-opacity: .3; }
+.chart .hatch { stroke: var(--chart-blue); }
+.chart .s0 { fill: var(--s0); } .chart .s1 { fill: var(--s1); } .chart .s2 { fill: var(--s2); } .chart .s3 { fill: var(--s3); }
+.chart .s4 { fill: var(--s4); } .chart .s5 { fill: var(--s5); } .chart .s6 { fill: var(--s6); } .chart .s7 { fill: var(--s7); }
+.ranges a { margin-right: .75rem; }
+.ranges a[aria-current] { font-weight: 600; color: inherit; text-decoration: none; }
+.chart-data { margin: .25rem 0 1rem; font-size: .85rem; }
+.chart-data table { font-variant-numeric: tabular-nums; }
+.chart-empty { font-style: italic; }

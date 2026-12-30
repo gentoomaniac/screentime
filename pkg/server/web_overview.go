@@ -46,7 +46,7 @@ func (w *Web) overview(rw http.ResponseWriter, r *http.Request, csrf string) {
 
 // showOverview renders the overview, with a message if a form on it was refused.
 func (w *Web) showOverview(rw http.ResponseWriter, r *http.Request, csrf string, status int, problem string) {
-	data := overviewPage{page: w.loggedInPage(r, "Overview", csrf)}
+	data := overviewPage{page: w.loggedInPage(r, "overview", "Overview", csrf)}
 	data.Error = problem
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		var err error

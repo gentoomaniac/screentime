@@ -59,7 +59,7 @@ func describeBudget(ownBudget []int) string {
 
 // showComputers renders the computers page, with a message if a form on it was refused.
 func (w *Web) showComputers(rw http.ResponseWriter, r *http.Request, csrf string, status int, problem string) {
-	data := computersPage{page: w.loggedInPage(r, "Computers", csrf)}
+	data := computersPage{page: w.loggedInPage(r, "computers", "Computers", csrf)}
 	data.Error = problem
 	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
 		children, err := tx.Children()
@@ -137,7 +137,7 @@ func (w *Web) addComputer(rw http.ResponseWriter, r *http.Request, csrf string) 
 		return
 	}
 	w.render(rw, http.StatusOK, "computer_added", computerAddedPage{
-		page:        w.loggedInPage(r, "Computer added", csrf),
+		page:        w.loggedInPage(r, "computers", "Computer added", csrf),
 		Name:        name,
 		Token:       token,
 		Fingerprint: w.fingerprint,

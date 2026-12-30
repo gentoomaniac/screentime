@@ -99,15 +99,17 @@ type page struct {
 	Title    string
 	CSRF     string
 	LoggedIn bool
-	Error    string
+	// Section is the destination of the navigation the page belongs to: overview, computers or settings.
+	Section string
+	Error   string
 	// Flash says what the last action did; the snackbar shows it once.
 	Flash string
 }
 
 // loggedInPage starts the data of a page for a logged-in parent. A page that is loaded takes the
 // message the last action left for it, so a reload does not show it again.
-func (w *Web) loggedInPage(r *http.Request, title, csrf string) page {
-	data := page{Title: title, CSRF: csrf, LoggedIn: true}
+func (w *Web) loggedInPage(r *http.Request, section, title, csrf string) page {
+	data := page{Title: title, CSRF: csrf, LoggedIn: true, Section: section}
 	if cookie, err := r.Cookie(sessionCookie); err == nil && r.Method == http.MethodGet {
 		data.Flash = w.sessions.takeFlash(cookie.Value)
 	}

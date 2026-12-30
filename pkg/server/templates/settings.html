@@ -1,5 +1,14 @@
 {{define "content"}}
 <section>
+<h2>Appearance</h2>
+<fieldset class="theme-choice">
+<legend>Colour theme on this device</legend>
+<label><input type="radio" name="theme" value="system" checked> Same as the system</label>
+<label><input type="radio" name="theme" value="light"> Light</label>
+<label><input type="radio" name="theme" value="dark"> Dark</label>
+</fieldset>
+</section>
+<section>
 <h2>History</h2>
 <form method="post" action="/settings">
 {{template "csrf" .}}
@@ -26,6 +35,11 @@
 <hr>
 {{else}}<p>None yet.</p>
 {{end}}{{if .Devices}}<form method="post" action="/push/test">{{template "csrf" .}}<button>Send a test</button></form>{{end}}
+</section>
+<section>
+<h2>Sign out</h2>
+<p>Ends this browser's session on the parent page. It does not log anyone out of a computer.</p>
+<form method="post" action="/logout">{{template "csrf" .}}<button class="quiet">Sign out of parent page</button></form>
 </section>
 <script src="/static/push.js" defer></script>
 {{end}}

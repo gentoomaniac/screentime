@@ -159,7 +159,7 @@ func TestStatisticsWithoutDataShowAnEmptyState(t *testing.T) {
 	if !strings.Contains(body, "Nothing was recorded in this range yet") {
 		t.Error("no empty state")
 	}
-	if strings.Contains(body, "<svg") {
+	if strings.Contains(body, `<svg class="chart"`) {
 		t.Error("empty axes instead of an empty state")
 	}
 	if !strings.Contains(body, `<a href="?range=7d"`) {
@@ -173,7 +173,7 @@ func TestStatisticsOffShowsNoGraphs(t *testing.T) {
 	e.seedHistory(10, "desk")
 	e.inTx(func(tx *store.Tx) error { return tx.SetStatistics(e.anna.ID, false) })
 	body := e.childPage("").Body.String()
-	if strings.Contains(body, "<svg") || strings.Contains(body, "?range=") {
+	if strings.Contains(body, `<svg class="chart"`) || strings.Contains(body, "?range=") {
 		t.Error("graphs or the range switch with statistics off")
 	}
 	if !strings.Contains(body, "Statistics are off for this child, so there are no graphs") ||
