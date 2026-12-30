@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -61,6 +63,11 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 			err := tx.RecordReport(logins[index].ID, report.BudgetDay, int(report.UsedMinutes), int(report.OvertimeMinutes), report.IsAdmin, now)
 			if err != nil {
 				return err
+			}
+			if report.OpenRequest != nil {
+				if err := offerRequest(tx, logins[index].ChildID, report.Uid, report.OpenRequest, now); err != nil {
+					return err
+				}
 			}
 		}
 
@@ -119,6 +126,17 @@ func (c *ClientService) loginState(tx *store.Tx, login store.Login, now time.Tim
 			Denied:  windowsToProto(&u32, input.Rules.Denied[weekday]),
 		})
 	}
+	request, found, err := tx.Request(child.ID, now)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		state.RequestAnswer = &screentimev1.RequestAnswer{
+			Id:             request.ID,
+			State:          requestStatesToProto[request.State],
+			GrantedMinutes: u32.of(request.GrantedMinutes),
+		}
+	}
 	if status.GrantActive {
 		state.GrantUntil = timestamppb.New(input.Grant.Until)
 		state.GrantCounts = input.Grant.Counts
@@ -127,6 +145,51 @@ func (c *ClientService) loginState(tx *store.Tx, login store.Login, now time.Tim
 		return nil, fmt.Errorf("child %q: %w", child.Name, u32.err)
 	}
 	return state, nil
+}
+
+var requestStatesToProto = map[store.RequestState]screentimev1.RequestState{
+	store.RequestPending:  screentimev1.RequestState_REQUEST_STATE_PENDING,
+	store.RequestApproved: screentimev1.RequestState_REQUEST_STATE_APPROVED,
+	store.RequestDenied:   screentimev1.RequestState_REQUEST_STATE_DENIED,
+}
+
+// offerRequest checks a login's open request and stores it as its child's current one.
+func offerRequest(tx *store.Tx, childID int64, uid uint32, request *screentimev1.TimeRequest, now time.Time) error {
+	if err := validateRequest(request); err != nil {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("uid %d: request: %w", uid, err))
+	}
+	return tx.OfferRequest(childID, store.TimeRequest{
+		ID:          request.Id,
+		SpanMinutes: int(request.SpanMinutes),
+		Note:        request.Note,
+		Made:        request.Made.AsTime(),
+	}, now)
+}
+
+const (
+	maxRequestIDBytes  = 64
+	maxRequestNoteRune = 200
+)
+
+// requestSpans are the spans a request may ask for, in minutes; 0 is the rest of the budget day.
+var requestSpans = []int{15, 30, 60, 120, 180, 0}
+
+// validateRequest refuses what the client's socket would not have let through, as the note is
+// shown on a web page and the id is a key.
+func validateRequest(request *screentimev1.TimeRequest) error {
+	switch {
+	case request.Id == "" || len(request.Id) > maxRequestIDBytes || strings.ContainsFunc(request.Id, func(r rune) bool { return r <= ' ' || r > '~' }):
+		return errors.New("id is empty, too long or not plain ASCII")
+	case !slices.Contains(requestSpans, int(request.SpanMinutes)):
+		return fmt.Errorf("span %d is not one of %v", request.SpanMinutes, requestSpans)
+	case utf8.RuneCountInString(request.Note) > maxRequestNoteRune:
+		return fmt.Errorf("note is longer than %d characters", maxRequestNoteRune)
+	case !utf8.ValidString(request.Note) || strings.ContainsFunc(request.Note, func(r rune) bool { return !unicode.IsPrint(r) }):
+		return errors.New("note has characters that can't be shown")
+	case request.Made == nil:
+		return errors.New("no time made")
+	}
+	return nil
 }
 
 // budgetStatus is the answer of the rules for a login of the child at now, with what its budget

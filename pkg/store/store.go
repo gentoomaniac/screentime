@@ -1,5 +1,5 @@
 // Package store keeps the server's data in SQLite (design/server.md): children and their rules,
-// computers, logins, reported usage, extra minutes and pending commands.
+// computers, logins, reported usage, extra minutes, grants, time requests and pending commands.
 package store
 
 import (
@@ -75,6 +75,18 @@ var migrations = []string{`
 	ALTER TABLE children ADD COLUMN logout_after_grace INTEGER NOT NULL DEFAULT 0;
 `, `
 	ALTER TABLE usage ADD COLUMN overtime_minutes INTEGER NOT NULL DEFAULT 0; -- part of minutes used while not allowed
+`, `
+	CREATE TABLE requests (
+		child_id        INTEGER NOT NULL REFERENCES children(id),
+		id              TEXT NOT NULL, -- made by the client
+		span_minutes    INTEGER NOT NULL, -- 0 means the rest of the budget day
+		note            TEXT NOT NULL,
+		made            INTEGER NOT NULL, -- unix milliseconds, at most the time it was first received
+		state           TEXT NOT NULL, -- pending, approved or denied
+		granted_minutes INTEGER NOT NULL,
+		answered        INTEGER, -- unix milliseconds; NULL while pending
+		PRIMARY KEY (child_id, id)
+	);
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

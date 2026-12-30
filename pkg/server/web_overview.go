@@ -23,7 +23,9 @@ type childOverview struct {
 	// Overtime is what all the child's logins used today while not allowed to be used.
 	Overtime int
 	Grant    grantControls
-	Logins   []loginOverview
+	// Request is the child's pending request for more time, nil if none.
+	Request *requestView
+	Logins  []loginOverview
 }
 
 type loginOverview struct {
@@ -87,6 +89,10 @@ func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, error)
 		if err != nil {
 			return nil, err
 		}
+		request, err := w.requestViewOf(tx, child, csrf)
+		if err != nil {
+			return nil, err
+		}
 		overview := childOverview{
 			ID:     child.ID,
 			Name:   child.Name,
@@ -96,6 +102,7 @@ func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, error)
 			// Absent from the map means none.
 			Overtime: overtime[status.BudgetDay],
 			Grant:    w.grantControlsFor(csrf, child.ID, input, status),
+			Request:  request,
 		}
 		for _, login := range logins {
 			if login.ChildID != child.ID {

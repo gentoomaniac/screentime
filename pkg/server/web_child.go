@@ -30,9 +30,11 @@ type childPage struct {
 	// Overtime lists the days of the last week with use after the time was up, newest first.
 	Overtime []overtimeDay
 	Grant    grantControls
-	Form     childForm
-	Errors   []string
-	Saved    bool
+	// Request is the child's pending request for more time, nil if none.
+	Request *requestView
+	Form    childForm
+	Errors  []string
+	Saved   bool
 }
 
 type overtimeDay struct {
@@ -177,6 +179,10 @@ func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childP
 	for _, day := range slices.Backward(slices.Sorted(maps.Keys(overtime))) {
 		overtimeDays = append(overtimeDays, overtimeDay{BudgetDay: day, Minutes: overtime[day]})
 	}
+	request, err := w.requestViewOf(tx, child, csrf)
+	if err != nil {
+		return childPage{}, err
+	}
 	return childPage{
 		page:      page{Title: child.Name, CSRF: csrf, LoggedIn: true},
 		ID:        child.ID,
@@ -185,6 +191,7 @@ func (w *Web) newChildPage(tx *store.Tx, child store.Child, csrf string) (childP
 		Left:      status.MinutesLeft,
 		Overtime:  overtimeDays,
 		Grant:     w.grantControlsFor(csrf, child.ID, input, status),
+		Request:   request,
 		Form:      formOfChild(child),
 	}, nil
 }
@@ -208,6 +215,10 @@ func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 		return
 	}
 	data.Saved = r.URL.Query().Has("saved")
+	// Approve leads here: the grant form for the request, if it is still the one waiting.
+	if data.Request != nil {
+		data.Request.Approving = r.URL.Query().Get("approve") == data.Request.RequestID
+	}
 	w.render(rw, http.StatusOK, "child", data)
 }
 
@@ -299,9 +310,12 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, _ *childPage) ([]string, error) {
 		now := w.now()
 		grant := rules.Grant{Counts: r.PostFormValue("counts") != ""}
-		if span, ok := grantSpans[r.PostFormValue("span")]; ok {
-			grant.Until = now.Add(span)
-		} else if r.PostFormValue("span") == "day" {
+		span := r.PostFormValue("span")
+		grantedMinutes := 0 // the rest of the day
+		if length, ok := grantSpans[span]; ok {
+			grant.Until = now.Add(length)
+			grantedMinutes = int(length / time.Minute)
+		} else if span == "day" {
 			_, status, err := budgetStatus(tx, *child, store.Login{ChildID: child.ID}, w.location, now)
 			if err != nil {
 				return nil, err
@@ -313,6 +327,16 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 			grant.Until = time.Date(budgetDay.Year(), budgetDay.Month(), budgetDay.Day()+1, 0, child.Rules.ResetMinute, 0, 0, w.location)
 		} else {
 			return []string{"Unlock: choose 15 min, 30 min, 1 hour, 2 hours, 3 hours or the rest of the day"}, nil
+		}
+		// Approving a request: the grant answers it, so a request that is gone changes nothing.
+		if id := r.PostFormValue("request"); id != "" {
+			approved, err := tx.AnswerRequest(child.ID, id, store.RequestApproved, grantedMinutes, now)
+			if err != nil {
+				return nil, err
+			}
+			if !approved {
+				return []string{"Approve: the request was answered or replaced already"}, nil
+			}
 		}
 		return nil, tx.SetGrant(child.ID, grant)
 	})

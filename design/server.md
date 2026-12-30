@@ -21,6 +21,13 @@ parents, and the Connect API for the clients.
   limits. The active grant shows with its end time and kind, and an "end now" button. A new grant
   replaces the old one; "rest of the day" ends at the child's next reset. The forms post to the
   child's page, which is where the redirect goes.
+- Time requests (T15, [applet.md](applet.md)): a child's pending request shows on the overview and
+  the child page as "Anna asks for 1 hour: finishing homework" with the time it was made (notes are
+  escaped by `html/template`). **Approve** is a plain link to the child page, which then shows the
+  grant form with the asked span chosen and "counts toward the limit" checked; confirming it
+  (POST, CSRF, redirect) sets the grant and marks the request approved with the span of the grant,
+  in one transaction. **Deny** is a POST that marks it denied. Either one on a request that was
+  answered or replaced meanwhile changes nothing and says so.
 - Edit a child's budget per weekday, reset time, and allowed and denied windows.
 - Add computers (shows the token and certificate fingerprint) and link logins to children.
 - A warning next to a computer where the child has admin rights: "can get around the limits".
@@ -81,6 +88,16 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
   with an own budget doesn't get them in v1.
 - **Grant:** one row per child (end, counts or not); a new one replaces it, an ended one is
   ignored.
+- **Request:** one row per request, by child and id (id made by the client, span minutes with 0
+  for the rest of the day, note, made, state, granted minutes, answered). A report with an open
+  request adds a row if the child has none with that id, whatever the state of the one it has: a
+  repeated report, a replaced request or an answered one changes nothing. `made` is the client's
+  time, cut to the time of first receipt once (so a wrong clock can't keep later requests from
+  being the newest). The child's current request is the newest row; only it can be approved or
+  denied. It is sent back with the answer while pending, and for one day after being answered (the
+  client may have been offline). Rows are deleted after 30 days (a setting later, T17). A report
+  with an invalid request (id, span, note, invalid UTF-8) is refused as a whole, like a bad budget
+  day.
 - **Pending commands:** one row per login of the child when a command is made; the row is deleted
   when handed out to that login's computer, in the same transaction as the Poll answer.
 

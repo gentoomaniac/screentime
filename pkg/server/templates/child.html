@@ -4,6 +4,7 @@
 
 <section>
 <h2>Today</h2>
+{{template "request" .Request}}
 <p>Budget day {{.BudgetDay}}: {{.Left}} min left on the shared budget.</p>
 <form method="post" action="/children/{{.ID}}/extra-minutes">
 {{template "csrf" .}}
