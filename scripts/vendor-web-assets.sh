@@ -11,13 +11,15 @@
 #
 # To update: raise a version below (pick one at least two weeks old), run this, look at the diff,
 # check the pages, and update the version in pkg/server/templates/layout.html. To use another icon,
-# add its name to ICONS (see outlined/ in the icon package).
+# add its name to ICONS (see outlined/ in the icon package); "id=file" gives an icon another
+# name than its file.
 set -eu
 cd "$(dirname "$0")/.."
 
 BEERCSS_VERSION=5.0.3
 ICONS_VERSION=0.14.15
-ICONS="home computer settings add person_add schedule lock_open logout warning check_circle notifications"
+# blocked-clock: Material has no clock with a block sign; a struck-through hourglass says "time is not available".
+ICONS="home computer settings add person_add schedule lock_open logout warning check_circle notifications blocked-clock=hourglass_disabled"
 
 static=pkg/server/static
 work=${TMPDIR:-$HOME/.cache/screentime-work/tmp}/vendor-web-assets
@@ -41,9 +43,11 @@ npm pack "@material-design-icons/svg@$ICONS_VERSION" --pack-destination "$work/i
 tar xzf "$work/icons"/material-design-icons-svg-*.tgz -C "$work/icons"
 {
 	printf '<svg xmlns="http://www.w3.org/2000/svg">\n'
-	for name in $ICONS; do
+	for icon in $ICONS; do
+		name=${icon%%=*}
+		file=${icon#*=}
 		# The icon files are <svg ... viewBox="0 0 24 24"><path .../></svg>; keep the path as a symbol.
-		sed -e "s|^<svg [^>]*>|<symbol id=\"$name\" viewBox=\"0 0 24 24\">|" -e 's|</svg>|</symbol>|' "$work/icons/package/outlined/$name.svg"
+		sed -e "s|^<svg [^>]*>|<symbol id=\"$name\" viewBox=\"0 0 24 24\">|" -e 's|</svg>|</symbol>|' "$work/icons/package/outlined/$file.svg"
 		echo
 	done
 	printf '</svg>\n'

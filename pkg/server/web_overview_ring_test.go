@@ -106,6 +106,9 @@ func TestOverviewBlockedByScheduleSaysSoInsteadOfNoTimeLeft(t *testing.T) {
 	if !strings.Contains(page, `class="ring ring-out"`) {
 		t.Error("the ring of a blocked child is not red")
 	}
+	if !strings.Contains(page, `icons.svg#blocked-clock`) {
+		t.Error("a child blocked by the schedule has no blocked-clock icon")
+	}
 }
 
 func TestOverviewListsRequestsFirstAndKeepsTheChildrenInOrder(t *testing.T) {

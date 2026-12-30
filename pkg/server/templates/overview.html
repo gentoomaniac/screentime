@@ -25,7 +25,7 @@
 <text class="unit" x="50" y="72">min left</text>
 </svg>
 <div>
-{{if .StateText}}<p class="state state-{{.State}}">{{template "icon" "warning"}} {{.StateText}}</p>{{end}}
+{{if .StateText}}<p class="state state-{{.State}}">{{template "icon" .StateIcon}} {{.StateText}}</p>{{end}}
 <p>{{.Used}} of {{.Budget}} min used today</p>
 {{if .Overtime}}<p class="warning">Used {{.Overtime}} min after time was up</p>{{end}}
 </div>

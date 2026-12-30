@@ -41,6 +41,7 @@ type childOverview struct {
 	// State is one of the ring states; StateText says it in words, empty while all is well.
 	State     string
 	StateText string
+	StateIcon string
 	// RingFill is the length of the ring's arc out of its circumference, in SVG units.
 	RingFill string
 	// Overtime is what all the child's logins used today while not allowed to be used.
@@ -93,6 +94,15 @@ func stateText(state string, status rules.Status) string {
 		return "Almost out of time"
 	}
 	return ""
+}
+
+// stateIcon is the icon of the state text: a blocked clock where the schedule is why use is not
+// allowed.
+func stateIcon(state string, status rules.Status) string {
+	if state == ringOut && status.Reason != rules.ReasonBudgetUsedUp {
+		return "blocked-clock"
+	}
+	return "warning"
 }
 
 // ringFill is how much of the ring's circumference shows the minutes left of the budget.
@@ -180,6 +190,7 @@ func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, []*req
 			Left:      status.MinutesLeft,
 			State:     state,
 			StateText: stateText(state, status),
+			StateIcon: stateIcon(state, status),
 			RingFill:  ringFill(status.MinutesLeft, budget),
 			// Absent from the map means none.
 			Overtime: overtime[status.BudgetDay],
