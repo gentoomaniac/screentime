@@ -34,7 +34,7 @@ func TestEachTabShowsOnlyItsOwnContent(t *testing.T) {
 	e.logIn()
 	e.seedHistory(10, "desk")
 
-	today, rules, charts, statisticsSetting := `data-opens="minutes-1"`, `name="reset"`, `<svg class="chart"`, `data-opens="statistics-off-1"`
+	today, rules, charts, statisticsSetting := `data-opens="minutes-1"`, `data-rules-form`, `<svg class="chart"`, `data-opens="statistics-off-1"`
 	for path, wants := range map[string]map[string]bool{
 		e.childPath():      {today: true, rules: false, charts: false, statisticsSetting: false},
 		e.rulesPath():      {today: false, rules: true, charts: false, statisticsSetting: false},

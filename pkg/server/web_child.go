@@ -92,6 +92,8 @@ type dayForm struct {
 	AllowedMode string
 	Allowed     []windowForm
 	Denied      []windowForm
+	// Problem says that the day has a mistake, for the editor to open it.
+	Problem bool
 }
 
 // windowForm is a window as typed: the clock times of its start and end.
@@ -194,7 +196,7 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 			Allowed:     zipWindowForms(r.PostForm[fmt.Sprintf("allowed-start-%d", weekday)], r.PostForm[fmt.Sprintf("allowed-end-%d", weekday)]),
 			Denied:      zipWindowForms(r.PostForm[fmt.Sprintf("denied-start-%d", weekday)], r.PostForm[fmt.Sprintf("denied-end-%d", weekday)]),
 		}
-		form.Days = append(form.Days, day)
+		problemsBefore := len(problems)
 
 		if minutes, err := parseMinutes(day.Budget, minutesPerDay); err != nil {
 			complain(day.Name+" budget", err)
@@ -220,6 +222,8 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 		} else {
 			child.Rules.Denied[weekday] = windows
 		}
+		day.Problem = len(problems) > problemsBefore
+		form.Days = append(form.Days, day)
 	}
 	return form, problems
 }

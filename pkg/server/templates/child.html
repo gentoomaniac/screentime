@@ -4,7 +4,7 @@
 <a href="/children/{{.ID}}/rules"{{if eq .Tab "rules"}} aria-current="page"{{end}}>Rules</a>
 <a href="/children/{{.ID}}/statistics"{{if eq .Tab "statistics"}} aria-current="page"{{end}}>Statistics</a>
 </nav>
-{{if .Errors}}<div class="error"><p>Not saved:</p><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if .Errors}}<div class="error-container problems" role="alert"><p>Not saved:</p><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if eq .Tab "today"}}
 <section>
 <div class="card-head"><h2>Today</h2>{{template "child-menu" .Grant}}</div>
@@ -69,7 +69,7 @@
 {{template "time-field" (args "Label" (print $what ", start") "Name" (printf "%s-start-%d" .Kind .Day.Index) "Value" .Start)}}
 <span aria-hidden="true">to</span>
 {{template "time-field" (args "Label" (print $what ", end") "Name" (printf "%s-end-%d" .Kind .Day.Index) "Value" .End "EndOfDay" true)}}
-<button type="button" class="text" data-remove-window>Remove</button>
+<button type="button" class="circle transparent" data-remove-window aria-label="Remove this window">{{template "icon" "close"}}</button>
 </div>{{end}}
 {{/* A time as text, typed or picked: Label, Name, Value, EndOfDay if 24:00 is allowed and ID if a <label> names it. */}}
 {{define "time-field"}}<div class="time-field" data-time-field data-label="{{.Label}}"{{if .EndOfDay}} data-end-of-day{{end}}>
@@ -85,7 +85,7 @@
 {{define "rules-editor"}}
 <section id="rules">
 <h2>Weekly rules</h2>
-<form method="post" action="/children/{{.ID}}" class="rules-editor" data-rules-form>
+<form method="post" action="/children/{{.ID}}" class="rules-editor" autocomplete="off" data-rules-form data-saved-url="/children/{{.ID}}/rules"{{if .Errors}} data-unsaved{{end}}>
 {{template "csrf" .}}
 {{with .Form}}
 <ul class="help rules-notes">
@@ -96,7 +96,7 @@
 </ul>
 <div class="day-summaries" role="group" aria-label="Days" data-day-summaries hidden></div>
 {{range .Days}}{{$day := .}}
-<fieldset class="day" id="day-{{.Index}}" data-day="{{.Index}}" data-day-name="{{.Name}}">
+<fieldset class="day" id="day-{{.Index}}" data-day="{{.Index}}" data-day-name="{{.Name}}"{{if .Problem}} data-problem{{end}}>
 <legend>{{.Name}}</legend>
 <label for="budget-{{.Index}}">Budget (minutes)</label>
 <input id="budget-{{.Index}}" type="number" name="budget-{{.Index}}" min="0" max="1440" value="{{.Budget}}">
@@ -110,7 +110,7 @@
 <legend>Blocked times</legend>
 {{template "window-list" (args "Day" $day "Kind" "denied" "Windows" .Denied)}}
 </fieldset>
-<button type="button" class="quiet" data-copy-day hidden>{{template "icon" "content_copy"}} Copy {{.Name}} to…</button>
+<button type="button" class="quiet" data-copy-day>{{template "icon" "content_copy"}} Copy {{.Name}} to…</button>
 </fieldset>
 {{end}}
 <h3>Budget day, warnings and log out</h3>
@@ -123,8 +123,29 @@
 <label><input type="checkbox" name="logout" value="1"{{if .LogoutAfterGrace}} checked{{end}}> Log out after the grace period (otherwise the screen only stays locked; text and SSH sessions are always logged out)</label>
 {{end}}
 <p class="form-actions"><button>Save rules</button> <button type="button" class="quiet" data-reset-draft hidden>Reset draft</button></p>
+<p class="help" role="status" data-draft-status></p>
 </form>
 </section>
+{{/* Copy a day onto others: changes the draft in the page only. */}}
+<dialog id="copy-day" aria-labelledby="copy-day-title">
+<form method="dialog">
+<h2 id="copy-day-title" data-copy-title>Copy to…</h2>
+<fieldset class="copy-targets">
+<legend>Copy to</legend>
+{{range $position, $day := .Form.Days}}<label><input type="checkbox" name="target" value="{{.Index}}" data-position="{{$position}}"> {{.Name}}</label>
+{{end}}</fieldset>
+<fieldset>
+<legend>What to copy</legend>
+<label><input type="checkbox" name="what" value="budget" checked> Budget</label>
+<label><input type="checkbox" name="what" value="windows" checked> Allowed and blocked windows</label>
+</fieldset>
+<p class="error-text" role="alert" data-copy-error hidden></p>
+<div class="dialog-actions">
+<button type="button" class="text" data-closes>Cancel</button>
+<button>Copy</button>
+</div>
+</form>
+</dialog>
 {{/* The time picker, shared by every time field. Outside the form: its fields are not posted. */}}
 <dialog id="time-picker" class="time-picker" aria-labelledby="time-picker-title" aria-describedby="time-picker-for">
 <h2 id="time-picker-title">Select time</h2>
@@ -145,7 +166,7 @@
 <button type="button" class="circle transparent" data-step="minute" data-delta="-1" aria-label="Minute down">{{template "icon" "keyboard_arrow_down"}}</button>
 </div>
 </div>
-<p class="error" id="time-picker-error" role="alert" hidden></p>
+<p class="error-text" id="time-picker-error" role="alert" hidden></p>
 <div class="dialog-actions">
 <button type="button" class="text" data-end-of-day>End of day, 24:00</button>
 <button type="button" class="text" data-closes>Cancel</button>

@@ -421,7 +421,45 @@ button.danger { background-color: var(--error); color: var(--on-error); }
 
 /* ---- The weekly rules editor ---- */
 .rules-notes { padding-inline-start: 1.25rem; margin: .5rem 0 1rem; }
-.window-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0; }
+.window-row { display: flex; align-items: center; gap: .25rem; margin: .5rem 0; }
+.window-row .time-field { flex: 1 1 6rem; inline-size: auto; min-inline-size: 0; }
+.window-row .time-field input[type=text] { padding-inline: .5rem 2.5rem; }
+@media (max-width: 480px) { .rules-editor .times { padding-inline: .5rem; } }
 .window-row button { margin: 0; }
 .rules-editor .times { margin-block: .75rem; }
-.rules-editor .day { margin-block: 1rem; }
+.rules-editor .day { margin-block: .5rem 1rem; }
+
+/* Day summaries: seven buttons in a row, one open day below. */
+.day-summaries { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; margin: 1rem 0 .5rem; }
+.day-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .125rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: .5rem .125rem;
+  border: 1px solid var(--outline-variant);
+  border-radius: .75rem;
+  background-color: transparent;
+  color: var(--on-surface);
+  box-shadow: none;
+  font-size: .75rem;
+  line-height: 1.2;
+  block-size: auto;
+}
+.day-summary [data-summary-name] { font-weight: 600; }
+.day-summary [data-summary-budget] { font-size: .875rem; }
+.day-summary [data-summary-hint], .day-summary [data-summary-blocked] { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .6875rem; color: var(--on-surface-variant); }
+.day-summary [data-summary-blocked] { min-block-size: .8rem; }
+.day-summary[aria-expanded="true"] { background-color: var(--secondary-container); color: var(--on-secondary-container); border-color: transparent; }
+.day-summary[aria-expanded="true"] [data-summary-hint], .day-summary[aria-expanded="true"] [data-summary-blocked] { color: inherit; }
+.day-summary.problem { border-color: var(--error); border-width: 2px; }
+.day-summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.copy-targets { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.copy-targets legend { grid-column: 1 / -1; }
+.form-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.form-actions button { margin: 0; }
+.problems { margin: 1rem 0; padding: .5rem 1rem; border-radius: .75rem; }
+.problems p, .problems ul { margin: .25rem 0; }
+.problems ul { padding-inline-start: 1.25rem; }
