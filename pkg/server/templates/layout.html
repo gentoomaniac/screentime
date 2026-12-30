@@ -48,19 +48,8 @@
 {{define "request"}}{{with .}}
 <div class="request">
 <p class="warning">{{.ChildName}} asks for {{.Span}}{{if .Note}}: {{.Note}}{{end}} <small>(made {{.Made}})</small></p>
-{{if .Approving}}
-<form method="post" action="/children/{{.ChildID}}/grant">
-{{template "csrf" .}}
-<input type="hidden" name="request" value="{{.RequestID}}">
-{{range .Spans}}<label><input type="radio" name="span" value="{{.Value}}"{{if .Chosen}} checked{{end}}> {{.Label}}</label>
-{{end}}
-<label><input type="checkbox" name="counts" value="1" checked> counts toward the limit</label>
-<button>Approve</button>
-</form>
-{{else}}
-<a href="/children/{{.ChildID}}?approve={{.RequestID}}">Approve</a>
-<form method="post" action="/children/{{.ChildID}}/request/deny">{{template "csrf" .}}<input type="hidden" name="request" value="{{.RequestID}}"><button>Deny</button></form>
-{{end}}
+<a class="button" href="/children/{{.ChildID}}?approve={{.RequestID}}">Review</a>
+<form class="inline" method="post" action="/children/{{.ChildID}}/request/deny">{{template "csrf" .}}<input type="hidden" name="request" value="{{.RequestID}}"><button class="text">Deny</button></form>
 </div>
 {{end}}{{end}}
 {{/* A dialog that asks before a POST that cannot be undone. It is opened by a button with data-opens

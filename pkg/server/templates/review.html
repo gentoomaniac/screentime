@@ -1,0 +1,27 @@
+{{define "content"}}
+{{if .Request}}
+<section class="review" aria-labelledby="review-title">
+<h2 id="review-title">{{.ChildName}} asks for {{.Request.Span}}</h2>
+{{if .Request.Note}}<p class="note">{{.Request.Note}}</p>{{end}}
+<p class="muted">Asked {{.Request.Made}} · {{.Left}} min left on the shared budget today</p>
+<form method="post" action="/children/{{.ChildID}}/grant" data-grant-form>
+{{template "csrf" .}}
+<input type="hidden" name="request" value="{{.Request.RequestID}}">
+{{template "grant-fields" .Grant}}
+<div class="dialog-actions">
+<button class="quiet" formaction="/children/{{.ChildID}}/request/deny">Deny</button>
+<button>Approve</button>
+</div>
+</form>
+</section>
+{{else}}
+<section aria-labelledby="review-title">
+<h2 id="review-title">This request changed; nothing was approved</h2>
+<p>It was answered or replaced since the notification was sent.</p>
+<p>{{.ChildName}} has {{.Left}} min left on the shared budget today.{{if .Grant.Until}} Unlocked until {{.Grant.Until}}, {{if .Grant.Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}.{{end}}</p>
+{{with .Current}}<p class="warning">{{.ChildName}} now asks for {{.Span}}{{if .Note}}: {{.Note}}{{end}} <small>(made {{.Made}})</small></p>
+<a class="button" href="/children/{{.ChildID}}?approve={{.RequestID}}">Review this request</a>{{end}}
+<a class="button quiet" href="/children/{{.ChildID}}">Open {{.ChildName}}'s page</a>
+</section>
+{{end}}
+{{end}}

@@ -27,11 +27,13 @@ parents, and the Connect API for the clients.
   child's page, which is where the redirect goes.
 - Time requests (T15, [applet.md](applet.md)): a child's pending request shows on the overview and
   the child page as "Anna asks for 1 hour: finishing homework" with the time it was made (notes are
-  escaped by `html/template`). **Approve** is a plain link to the child page, which then shows the
-  grant form with the asked span chosen and "counts toward the limit" checked; confirming it
-  (POST, CSRF, redirect) sets the grant and marks the request approved with the span of the grant,
-  in one transaction. **Deny** is a POST that marks it denied. Either one on a request that was
-  answered or replaced meanwhile changes nothing and says so.
+  escaped by `html/template`). **Review** is a link to `/children/<id>?approve=<request>`, which is
+  also the URL of the push notification: a page with the grant form for that request (asked span
+  chosen, counting checked, end time, the grant it replaces) and **Deny** / **Approve**. Approving
+  (POST, CSRF, redirect) sets the grant and marks the request approved with the span of the grant, in
+  one transaction; **Deny** is a POST that marks it denied. If the request was answered or replaced
+  meanwhile, the page says "This request changed; nothing was approved" with the current state, and
+  a POST for it changes nothing and says the same.
 - Edit a child's budget per weekday, reset time, and allowed and denied windows.
 - Add computers (shows the token and certificate fingerprint) and link logins to children.
 - A warning next to a computer where the child has admin rights: "can get around the limits".

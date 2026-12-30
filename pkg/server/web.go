@@ -59,7 +59,7 @@ func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fing
 		bcryptSlots:    make(chan struct{}, maxParallelBcrypt),
 		pages:          map[string]*template.Template{},
 	}
-	for _, name := range []string{"login", "setup", "overview", "child", "computers", "computer_added", "settings"} {
+	for _, name := range []string{"login", "setup", "overview", "child", "review", "computers", "computer_added", "settings"} {
 		w.pages[name] = template.Must(template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return w

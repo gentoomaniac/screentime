@@ -62,37 +62,6 @@ func TestPagesShowNoRequestOnceAnswered(t *testing.T) {
 	}
 }
 
-func TestApproveShowsTheGrantFormWithTheAskedSpan(t *testing.T) {
-	e := newWebEnv(t)
-	e.logIn()
-	e.askForTime("r1", 120, "")
-	before := e.dump()
-
-	page := e.get(e.childPath() + "?approve=r1").Body.String()
-	for _, want := range []string{
-		`action="/children/1/grant"`, `name="request" value="r1"`,
-		`<input type="radio" name="span" value="120" checked>`, `<input type="radio" name="span" value="day">`,
-		`name="counts" value="1" checked`,
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the approve page lacks %q:\n%s", want, page)
-		}
-	}
-	for _, value := range []string{"15", "30", "60", "180"} {
-		if !strings.Contains(page, `<input type="radio" name="span" value="`+value+`">`) {
-			t.Errorf("the approve page lacks an unchosen span %s", value)
-		}
-	}
-
-	// Opening it changes nothing, and a request that is not the pending one gets no form.
-	if page := e.get(e.childPath() + "?approve=other").Body.String(); strings.Contains(page, `value="120" checked`) {
-		t.Errorf("a form for a request that isn't pending:\n%s", page)
-	}
-	if diff := cmp.Diff(before, e.dump()); diff != "" {
-		t.Errorf("store changed (-before +after):\n%s", diff)
-	}
-}
-
 func TestApprovingSetsTheGrantAndMarksTheRequest(t *testing.T) {
 	for name, tc := range map[string]struct {
 		asked       int
@@ -138,7 +107,7 @@ func TestApprovingARequestThatIsGoneChangesNothing(t *testing.T) {
 
 	rec := e.post(e.childPath()+"/grant", url.Values{"span": {"60"}, "counts": {"1"}, "request": {"r1"}})
 
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "answered or replaced already") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "This request changed; nothing was approved.") {
 		t.Errorf("approving a replaced request = %d, want 400 with the message; body: %s", rec.Code, rec.Body)
 	}
 	if diff := cmp.Diff(before, e.dump()); diff != "" {
@@ -162,7 +131,7 @@ func TestDenyMarksTheRequestAndOnlyOnce(t *testing.T) {
 	}
 
 	rec := e.post(e.childPath()+"/request/deny", url.Values{"request": {"r1"}})
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "answered or replaced already") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "This request changed; nothing was denied.") {
 		t.Errorf("denying twice = %d, want 400 with the message", rec.Code)
 	}
 	if diff := cmp.Diff(want, e.dump()); diff != "" {

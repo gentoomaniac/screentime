@@ -211,6 +211,11 @@ func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 	if !ok {
 		return
 	}
+	// A notification and the overview lead to the review of a request.
+	if requestID := r.URL.Query().Get("approve"); requestID != "" {
+		w.showReview(rw, r, csrf, id, requestID)
+		return
+	}
 	chosen, ok := statsRangeNamed(r.URL.Query().Get("range"))
 	if !ok {
 		http.Error(rw, "unknown range, want 7d, 30d, 90d or 1y", http.StatusBadRequest)
@@ -238,10 +243,6 @@ func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 	if err != nil {
 		w.fail(rw, r, err)
 		return
-	}
-	// Approve leads here: the grant form for the request, if it is still the one waiting.
-	if data.Request != nil {
-		data.Request.Approving = r.URL.Query().Get("approve") == data.Request.RequestID
 	}
 	w.render(rw, http.StatusOK, "child", data)
 }
@@ -449,7 +450,7 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 				return nil, err
 			}
 			if !approved {
-				return []string{"Approve: the request was answered or replaced already"}, nil
+				return []string{requestChanged + "nothing was approved."}, nil
 			}
 			data.Done = fmt.Sprintf("Approved %s's request: unlocked until %s (%s)", child.Name, w.untilText(grant.Until, now), countingText(grant.Counts))
 		}

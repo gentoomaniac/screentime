@@ -16,12 +16,10 @@ type requestView struct {
 	ChildName string
 	RequestID string
 	// Span reads "1 hour", Made is when the child asked.
-	Span string
-	Note string
-	Made string
-	// Approving shows the grant form, with the asked span chosen, instead of the Approve button.
-	Approving bool
-	Spans     []spanChoice
+	Span        string
+	SpanMinutes int
+	Note        string
+	Made        string
 }
 
 // spanLabel names a span of minutes as the pages say it; 0 is the rest of the budget day. The
@@ -55,6 +53,10 @@ func spanValue(minutes int) string {
 	return strconv.Itoa(minutes)
 }
 
+// requestChanged starts the message for an answer to a request that is not the child's pending
+// one any more, because it was answered or replaced meanwhile.
+const requestChanged = "This request changed; "
+
 // requestViewOf returns the child's request if it is waiting for an answer, else nil.
 func (w *Web) requestViewOf(tx *store.Tx, child store.Child, csrf string) (*requestView, error) {
 	request, found, err := tx.Request(child.ID, w.now())
@@ -62,16 +64,14 @@ func (w *Web) requestViewOf(tx *store.Tx, child store.Child, csrf string) (*requ
 		return nil, err
 	}
 	view := &requestView{
-		CSRF:      csrf,
-		ChildID:   child.ID,
-		ChildName: child.Name,
-		RequestID: request.ID,
-		Span:      spanLabel(request.SpanMinutes),
-		Note:      request.Note,
-		Made:      request.Made.In(w.location).Format("Mon 15:04"),
-	}
-	for _, minutes := range requestSpans {
-		view.Spans = append(view.Spans, spanChoice{Value: spanValue(minutes), Label: spanLabel(minutes), Chosen: minutes == request.SpanMinutes})
+		CSRF:        csrf,
+		ChildID:     child.ID,
+		ChildName:   child.Name,
+		RequestID:   request.ID,
+		Span:        spanLabel(request.SpanMinutes),
+		SpanMinutes: request.SpanMinutes,
+		Note:        request.Note,
+		Made:        request.Made.In(w.location).Format("Mon 15:04"),
 	}
 	return view, nil
 }
@@ -86,6 +86,6 @@ func (w *Web) denyRequest(rw http.ResponseWriter, r *http.Request, csrf string) 
 			data.Done = fmt.Sprintf("Denied %s's request", child.Name)
 			return nil, nil
 		}
-		return []string{"Deny: the request was answered or replaced already"}, nil
+		return []string{requestChanged + "nothing was denied."}, nil
 	})
 }
