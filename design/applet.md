@@ -81,3 +81,31 @@ A request is at most 813 bytes (a 200-character note of 4-byte characters) and a
   Both stay until the next request replaces them.
 
 New fields may be added; the existing ones keep their meaning.
+
+## The applet as built (T16)
+
+The plasmoid is in `applet/` (id `net.gentoomaniac.screentime`). `contents/code/logic.js` holds
+everything that can be tested without a GUI; the QML only draws and wires.
+
+- **Data source:** `Plasma5Support.DataSource` with the `executable` engine. Plasma 6 has no
+  type that starts a program with an argument list, and this is what the stock applets use. It
+  runs one command line through the shell, so `logic.js` single-quotes the client path and the
+  note (`'` becomes `'\''`), and passes the note as `--note=<quoted>` so a note starting with `-`
+  is no option. The span is checked against the six allowed values.
+- **Refresh:** `status --json` every 5 s (skipped while the last one still runs) and once more
+  right after a request. A failed command, empty output or bad JSON is the "unknown" state: the
+  neutral icon and "Screen time unknown".
+- **Client path:** config entry `clientPath`, default `/usr/bin/screentime-client` (no settings
+  page yet; edit it in `plasma-org.kde.plasma.desktop-appletsrc` or use a stand-in for tests).
+- **Ring:** the arc is `minutes_left / max(budget, used + left)`: extra minutes the parent added
+  show up as `used + left` above the plain budget, so they are in the whole. The budget is that
+  of the budget day (`budget_day`'s weekday). Text: `1:23` from an hour on, plain minutes below.
+- **Colours:** Kirigami theme colours. The arc is the highlight colour, the neutral (attention)
+  colour under 10 minutes, and at 0 the whole ring turns the negative colour. A grant is a dot in
+  the positive colour at the ring's corner. In the week view allowed windows are positive, denied
+  ones negative, gaps (not allowed, not denied) stay empty.
+- **Week view:** columns Monday first, day names from the system locale (`Qt.locale()`), an axis
+  every 6 h, the "now" line moves every 30 s. The used time is shown under today's budget.
+- **Request:** a note is counted in code points, as the client counts, and cut at 200.
+  `error too soon` shows as "Wait a minute before you ask again".
+- Tests: `qmltestrunner -input applet/tests` (needs `QT_QPA_PLATFORM=offscreen`).

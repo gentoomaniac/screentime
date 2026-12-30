@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Marco Siebecke"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Time left today, the week's rules, and a request for more time",
+        "EnabledByDefault": true,
+        "Icon": "screentime",
+        "Id": "net.gentoomaniac.screentime",
+        "License": "MIT",
+        "Name": "Screen Time",
+        "Version": "0.1.0",
+        "Website": "https://github.com/gentoomaniac/screentime"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
