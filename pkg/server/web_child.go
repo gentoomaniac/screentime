@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -76,6 +78,8 @@ type childForm struct {
 	Reset, Warning, Grace string
 	LogoutAfterGrace      bool
 	Days                  []dayForm
+	// Version identifies the stored rules this form started from, see formOfChild.
+	Version string
 }
 
 // The choices for when a day's allowed windows apply: all day, or only the windows listed.
@@ -99,6 +103,9 @@ type dayForm struct {
 // windowForm is a window as typed: the clock times of its start and end.
 type windowForm struct{ Start, End string }
 
+// formOfChild is the rules form for the child as stored. Its Version changes whenever the stored
+// rules do, so that a save from a page loaded before someone else's save can be told apart and
+// refused: two parents editing the same rules must not silently overwrite each other.
 func formOfChild(child store.Child) childForm {
 	form := childForm{
 		Reset:            formatClock(child.Rules.ResetMinute),
@@ -120,6 +127,9 @@ func formOfChild(child store.Child) childForm {
 		}
 		form.Days = append(form.Days, day)
 	}
+	// The version covers everything the form shows, so it is made before it is set.
+	sum := sha256.Sum256(fmt.Appendf(nil, "%#v", form))
+	form.Version = hex.EncodeToString(sum[:8])
 	return form
 }
 
@@ -355,8 +365,13 @@ func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf, tab str
 
 func (w *Web) editChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 	w.changeChild(rw, r, csrf, tabRules, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+		stored := formOfChild(*child).Version
 		form, problems := applyForm(r, child)
+		form.Version = stored // a refused form is saved against what is stored now, once it is checked
 		data.Form = form
+		if r.PostFormValue("version") != stored {
+			return []string{fmt.Sprintf("Someone else changed %s's rules meanwhile; your changes are shown, check and save again", child.Name)}, nil
+		}
 		if len(problems) > 0 {
 			return problems, nil
 		}

@@ -37,7 +37,7 @@ func TestRulesEditorListsTheDaysMondayFirst(t *testing.T) {
 func TestRefusedRulesMarkTheDaysWithMistakesAndTheUnsavedDraft(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	form := annasForm()
+	form := e.annasForm()
 	form.Set("budget-3", "lots")                 // Wednesday
 	setWindows(form, "denied", 6, "11:00-09:00") // Saturday
 
@@ -85,12 +85,13 @@ func TestCopyDayDialogOffersEveryDayAndWhatToCopyOutsideTheForm(t *testing.T) {
 func TestAllDayIgnoresTheAllowedWindowsPostedWithIt(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	form := annasForm()
+	form := e.annasForm()
 	form.Set("allowed-mode-2", "selected")
 	setWindows(form, "allowed", 2, "09:00-11:00")
 	wantRedirect(t, e.post(e.childPath(), form), e.rulesPath())
 
-	form.Set("allowed-mode-2", "all") // the window rows are still posted, as a form that was not cleaned up would
+	form.Set("version", e.annasForm().Get("version")) // the first save changed the rules
+	form.Set("allowed-mode-2", "all")                 // the window rows are still posted, as a form that was not cleaned up would
 	wantRedirect(t, e.post(e.childPath(), form), e.rulesPath())
 
 	want := e.dump()

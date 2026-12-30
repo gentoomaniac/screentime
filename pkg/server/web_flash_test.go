@@ -70,7 +70,7 @@ func TestFeedbackSaysWhatEachActionDid(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		{"rules", e.childPath(), annasForm(), "Saved Anna's rules"},
+		{"rules", e.childPath(), e.annasForm(), "Saved Anna's rules"},
 		{"unlock counting", e.childPath() + "/grant", url.Values{"span": {"60"}, "counts": {"1"}}, "Unlocked Anna until 13:00 (counts toward the limit)"},
 		{"unlock not counting", e.childPath() + "/grant", url.Values{"span": {"15"}}, "Unlocked Anna until 12:15 (doesn't count toward the limit)"},
 		{"unlock for the rest of the day", e.childPath() + "/grant", url.Values{"span": {"day"}, "counts": {"1"}}, "Unlocked Anna until Wed 00:00 (counts toward the limit)"},

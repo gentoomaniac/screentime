@@ -15,9 +15,15 @@ import (
 	"github.com/gentoomaniac/screentime/pkg/store"
 )
 
-// anna'sForm is the edit form as the page sends it for Anna as she is now.
-func annasForm() url.Values {
+// annasForm is the edit form as the page sends it for Anna as she is now, with the version of her
+// stored rules.
+func (e *webEnv) annasForm() url.Values {
 	form := url.Values{"reset": {"00:00"}, "warning": {"10, 2"}, "grace": {"10"}}
+	e.inTx(func(tx *store.Tx) error {
+		anna, err := tx.ChildByID(e.anna.ID)
+		form.Set("version", formOfChild(anna).Version)
+		return err
+	})
 	for day := range 7 {
 		form.Set(fmt.Sprintf("budget-%d", day), "120")
 		form.Set(fmt.Sprintf("allowed-mode-%d", day), "all")
@@ -48,7 +54,7 @@ func TestEditChildStoresTheRules(t *testing.T) {
 	e.logIn()
 	before := e.dump()
 
-	form := annasForm()
+	form := e.annasForm()
 	form.Set("reset", "04:30")
 	form.Set("warning", "15, 5,1")
 	form.Set("grace", "3")
@@ -82,7 +88,7 @@ func TestEditChildStoresTheRules(t *testing.T) {
 func TestEditChildShowsWhatIsStored(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	form := annasForm()
+	form := e.annasForm()
 	form.Set("allowed-mode-3", "selected") // Wednesday
 	setWindows(form, "allowed", 3, "09:00-11:00", "16:00-24:00")
 	setWindows(form, "denied", 5, "12:00-12:30")
@@ -112,14 +118,14 @@ func TestEditChildLogoutCheckboxIsShownAndTurnedOff(t *testing.T) {
 		t.Errorf("a new child's page has the logout box checked:\n%s", page)
 	}
 
-	form := annasForm()
+	form := e.annasForm()
 	form.Set("logout", "1")
 	e.post(e.childPath(), form)
 	if page := e.get(e.rulesPath()).Body.String(); !strings.Contains(page, `name="logout" value="1" checked`) {
 		t.Errorf("the page does not show the logout box checked:\n%s", page)
 	}
 
-	wantRedirect(t, e.post(e.childPath(), annasForm()), e.rulesPath()) // box unchecked sends nothing
+	wantRedirect(t, e.post(e.childPath(), e.annasForm()), e.rulesPath()) // box unchecked sends nothing
 	want := e.dump()
 	want.Children = []store.Child{e.anna}
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
@@ -163,7 +169,7 @@ func TestEditChildRefusesMistakesAndShowsThemWithWhatWasTyped(t *testing.T) {
 			e := newWebEnv(t)
 			e.logIn()
 			before := e.dump()
-			form := annasForm()
+			form := e.annasForm()
 			form.Set("budget-6", "77") // a valid change next to the mistake must not be stored either
 			test.edit(form)
 
@@ -185,7 +191,7 @@ func TestEditChildRefusesMistakesAndShowsThemWithWhatWasTyped(t *testing.T) {
 func TestEditChildKeepsTheWindowsTypedOnAMistake(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	form := annasForm()
+	form := e.annasForm()
 	form.Set("allowed-mode-1", "selected")
 	setWindows(form, "allowed", 1, "09:00-11:00", "15:00-1700")
 	setWindows(form, "denied", 1, "12:00-12:30")

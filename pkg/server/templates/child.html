@@ -88,6 +88,7 @@
 <form method="post" action="/children/{{.ID}}" class="rules-editor" autocomplete="off" data-rules-form data-saved-url="/children/{{.ID}}/rules"{{if .Errors}} data-unsaved{{end}}>
 {{template "csrf" .}}
 {{with .Form}}
+<input type="hidden" name="version" value="{{.Version}}">
 <ul class="help rules-notes">
 <li>Each day has its own budget and its own times.</li>
 <li>Without allowed windows a day is open all day. Blocked windows always win over allowed ones.</li>

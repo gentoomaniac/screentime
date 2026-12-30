@@ -74,7 +74,7 @@ func TestThePushAddressStillOpensTheReviewAlone(t *testing.T) {
 func TestARefusedChangeIsShownOnTheTabItCameFrom(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	badRules := annasForm()
+	badRules := e.annasForm()
 	badRules.Set("grace", "-1")
 
 	for path, test := range map[string]struct {

@@ -8,7 +8,7 @@ import (
 func TestEveryTimeFieldOfTheRulesCanOpenThePicker(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	form := annasForm()
+	form := e.annasForm()
 	form.Set("allowed-mode-1", "selected")
 	setWindows(form, "allowed", 1, "09:00-11:00")
 	setWindows(form, "denied", 1, "12:00-12:30")
@@ -62,7 +62,7 @@ func TestThePickerIsOutsideTheFormSoItsFieldsAreNotPosted(t *testing.T) {
 func TestAMistakeInATimeComesBackInTheFieldAsTyped(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	form := annasForm()
+	form := e.annasForm()
 	form.Set("reset", "4am")
 
 	page := e.post(e.childPath(), form).Body.String()
