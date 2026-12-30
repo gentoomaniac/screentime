@@ -86,6 +86,26 @@ Charts keep their non-colour patterns.
    transitions delay `visibility`, which keeps a freshly opened dialog or menu from taking the focus,
    so theme.css lets only opacity and transform transition.
 3. **Child tabs and rules editor:** Today / Rules / Statistics, the time picker, structured windows,
-   24:00, copy day.
+   24:00, copy day. **Done (T23):**
+   - The tabs are real links: `/children/<id>` (Today, and the push URL `?approve=`),
+     `/children/<id>/rules`, `/children/<id>/statistics` (`?range=`). The old `?range=` on Today is
+     sent on to Statistics. Only Statistics draws the charts and has the on/off setting. A refused
+     POST shows the tab it came from; a saved one returns there.
+   - The rules form posts per day `budget-N`, `allowed-mode-N` (`all` or `selected`), and windows as
+     two lists of the same length, `allowed-start-N`/`allowed-end-N` and `denied-start-N`/
+     `denied-end-N` (an empty row is skipped; an end of `24:00` is minute 1440). `all` clears the
+     day's allowed windows; `selected` without a window is refused. The server stays the authority and
+     returns a refused form with the rows as typed, marking the days with a mistake.
+   - The editor (`rules.js`) opens one day at a time from a row of summaries; Add/Remove windows;
+     Copy <day> to... changes the draft only (the pure parts are in `rules-model.js`); leaving with
+     unsaved changes asks (`beforeunload`); Reset draft reloads the saved rules.
+   - The time picker (`timepicker.js`, clock arithmetic in `clock.js`) is one dialog in input mode
+     (hour and minute fields, steppers, ArrowUp/Down, Enter, Escape), opened from a field's clock
+     button or Alt+ArrowDown; the field stays a text input. There is no clock-dial mode.
+   - Under All day the allowed-window rows are disabled (not validated, not posted). A bad time in a
+     day that is not shown opens that day (an `invalid` listener) before the browser focuses it.
+   - `scripts/test-js.sh` runs the node tests of the pure JavaScript (`scripts/js-tests/`); the
+     test workflow runs it after the Go tests.
+   - Computers: a ⋮ menu per computer (Link login…, Remove computer…) and per login (Unlink…).
 4. **Polish:** accessibility pass (keyboard, TalkBack, 200 % zoom), payload check, concurrent
    answers by two parents.
