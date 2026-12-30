@@ -2,6 +2,12 @@ version: 2
 before:
   hooks:
     - go mod download
+    # Release assets that are no Go binaries. Not in dist: goreleaser wants it empty once the
+    # hooks have run.
+    - rm -rf release-assets
+    - scripts/release-applet.sh {{ .Version }} release-assets
+    - scripts/release-extras.sh {{ .Version }} release-assets
+    - scripts/release-deps.sh {{ .Version }} release-assets
 builds:
   - main: ./cmd/screentime-server
     id: "screentime-server"
@@ -55,6 +61,12 @@ archives:
 checksum:
   name_template: 'sha256sums.txt'
   algorithm: sha256
+  extra_files:
+    - glob: release-assets/*
+
+release:
+  extra_files:
+    - glob: release-assets/*
 
 snapshot:
   version_template: "{{ incpatch .Version }}-devel"

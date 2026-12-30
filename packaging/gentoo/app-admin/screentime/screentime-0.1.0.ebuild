@@ -9,10 +9,8 @@ DESCRIPTION="Screen time limits for children's Linux accounts, shared across com
 HOMEPAGE="https://github.com/gentoomaniac/screentime"
 SRC_URI="https://github.com/gentoomaniac/screentime/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz"
 # Dependency tarball of the Go modules, as go-module.eclass describes it (the current practice
-# for packages without a vendor directory; EGO_SUM is gone). Made and attached to the release by
-# hand until a release workflow does it:
-#   GOMODCACHE="${PWD}"/go-mod go mod download -modcacherw
-#   XZ_OPT='-T0 -9' tar -acf screentime-${PV}-deps.tar.xz go-mod
+# for packages without a vendor directory; EGO_SUM is gone). The release workflow makes it with
+# scripts/release-deps.sh and attaches it to the release.
 SRC_URI+=" https://github.com/gentoomaniac/screentime/releases/download/v${PV}/${P}-deps.tar.xz"
 
 # The project's own license (MIT, see LICENSE) and those of the Go modules in go.mod,
