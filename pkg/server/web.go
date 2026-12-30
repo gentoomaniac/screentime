@@ -60,6 +60,7 @@ func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fing
 
 // Register mounts the pages on mux.
 func (w *Web) Register(mux *http.ServeMux) {
+	registerStatic(mux)
 	mux.HandleFunc("GET /login", w.public(w.showLogin))
 	mux.HandleFunc("POST /login", w.public(w.login))
 	mux.HandleFunc("POST /logout", w.authenticated(w.logout))
