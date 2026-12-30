@@ -80,6 +80,8 @@ type childForm struct {
 	Days                  []dayForm
 	// Version identifies the stored rules this form started from, see formOfChild.
 	Version string
+	// The problems of the fields, for the page to show beside them; empty if the field is fine.
+	ResetProblem, WarningProblem, GraceProblem string
 }
 
 // The choices for when a day's allowed windows apply: all day, or only the windows listed.
@@ -96,8 +98,9 @@ type dayForm struct {
 	AllowedMode string
 	Allowed     []windowForm
 	Denied      []windowForm
-	// Problem says that the day has a mistake, for the editor to open it.
-	Problem bool
+	// Problem says that the day has a mistake, for the editor to open it; the others say which.
+	Problem                                      bool
+	BudgetProblem, AllowedProblem, DeniedProblem string
 }
 
 // windowForm is a window as typed: the clock times of its start and end.
@@ -168,12 +171,16 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 		LogoutAfterGrace: r.PostFormValue("logout") != "",
 	}
 	var problems []string
-	complain := func(what string, err error) { problems = append(problems, what+": "+err.Error()) }
+	// complain lists a mistake and keeps its text for the field it is about.
+	complain := func(field *string, what string, err error) {
+		*field = err.Error()
+		problems = append(problems, what+": "+err.Error())
+	}
 
 	if minute, err := parseClock(form.Reset); err != nil {
-		complain("Reset time", err)
+		complain(&form.ResetProblem, "Reset time", err)
 	} else if minute == minutesPerDay {
-		complain("Reset time", fmt.Errorf("%q is not before 24:00", strings.TrimSpace(form.Reset)))
+		complain(&form.ResetProblem, "Reset time", fmt.Errorf("%q is not before 24:00", strings.TrimSpace(form.Reset)))
 	} else {
 		child.Rules.ResetMinute = minute
 	}
@@ -184,13 +191,13 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 			continue
 		}
 		if minutes, err := parseMinutes(part, minutesPerDay); err != nil {
-			complain("Warning minutes", err)
+			complain(&form.WarningProblem, "Warning minutes", err)
 		} else {
 			child.WarningMinutes = append(child.WarningMinutes, minutes)
 		}
 	}
 	if minutes, err := parseMinutes(form.Grace, minutesPerDay); err != nil {
-		complain("Grace minutes", err)
+		complain(&form.GraceProblem, "Grace minutes", err)
 	} else {
 		child.GraceMinutes = minutes
 	}
@@ -209,7 +216,7 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 		problemsBefore := len(problems)
 
 		if minutes, err := parseMinutes(day.Budget, minutesPerDay); err != nil {
-			complain(day.Name+" budget", err)
+			complain(&day.BudgetProblem, day.Name+" budget", err)
 		} else {
 			child.Rules.BudgetMinutes[weekday] = minutes
 		}
@@ -218,17 +225,17 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 			child.Rules.Allowed[weekday] = nil
 		case allowedWindows:
 			if windows, err := parseWindows(day.Allowed); err != nil {
-				complain(day.Name+" allowed", err)
+				complain(&day.AllowedProblem, day.Name+" allowed", err)
 			} else if len(windows) == 0 {
-				complain(day.Name+" allowed", errors.New("Selected windows needs at least one window; choose All day to allow the whole day"))
+				complain(&day.AllowedProblem, day.Name+" allowed", errors.New("Selected windows needs at least one window; choose All day to allow the whole day"))
 			} else {
 				child.Rules.Allowed[weekday] = windows
 			}
 		default:
-			complain(day.Name+" allowed", errors.New("choose All day or Selected windows"))
+			complain(&day.AllowedProblem, day.Name+" allowed", errors.New("choose All day or Selected windows"))
 		}
 		if windows, err := parseWindows(day.Denied); err != nil {
-			complain(day.Name+" denied", err)
+			complain(&day.DeniedProblem, day.Name+" denied", err)
 		} else {
 			child.Rules.Denied[weekday] = windows
 		}

@@ -72,8 +72,9 @@
 <button type="button" class="circle transparent" data-remove-window aria-label="Remove this window">{{template "icon" "close"}}</button>
 </div>{{end}}
 {{/* A time as text, typed or picked: Label, Name, Value, EndOfDay if 24:00 is allowed and ID if a <label> names it. */}}
+{{define "field-error"}}{{if .Text}}<p class="error-text" id="{{.ID}}">{{.Text}}</p>{{end}}{{end}}
 {{define "time-field"}}<div class="time-field" data-time-field data-label="{{.Label}}"{{if .EndOfDay}} data-end-of-day{{end}}>
-<input type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM"{{with .ID}} id="{{.}}"{{else}} aria-label="{{$.Label}}"{{end}} pattern="{{if .EndOfDay}}(([01]?[0-9]|2[0-3]):[0-5][0-9])|24:00{{else}}([01]?[0-9]|2[0-3]):[0-5][0-9]{{end}}" name="{{.Name}}" value="{{.Value}}">
+<input type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM"{{with .ID}} id="{{.}}"{{else}} aria-label="{{$.Label}}"{{end}} {{if .Problem}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}} pattern="{{if .EndOfDay}}(([01]?[0-9]|2[0-3]):[0-5][0-9])|24:00{{else}}([01]?[0-9]|2[0-3]):[0-5][0-9]{{end}}" name="{{.Name}}" value="{{.Value}}">
 <button type="button" class="circle transparent" data-pick-time aria-label="Pick a time: {{.Label}}">{{template "icon" "schedule"}}</button>
 </div>{{end}}
 {{/* The windows of one kind on one day, with Add. Windows is the list of windowForm. */}}
@@ -100,15 +101,18 @@
 <fieldset class="day" id="day-{{.Index}}" data-day="{{.Index}}" data-day-name="{{.Name}}"{{if .Problem}} data-problem{{end}}>
 <legend>{{.Name}}</legend>
 <label for="budget-{{.Index}}">Budget (minutes)</label>
-<input id="budget-{{.Index}}" type="number" name="budget-{{.Index}}" min="0" max="1440" value="{{.Budget}}">
-<fieldset class="times">
+<input id="budget-{{.Index}}" type="number" name="budget-{{.Index}}" min="0" max="1440" value="{{.Budget}}"{{if .BudgetProblem}} aria-invalid="true" aria-describedby="budget-{{.Index}}-error"{{end}}>
+{{template "field-error" (args "ID" (printf "budget-%d-error" .Index) "Text" .BudgetProblem)}}
+<fieldset class="times"{{if .AllowedProblem}} aria-describedby="allowed-{{.Index}}-error"{{end}}>
 <legend>Allowed times</legend>
+{{template "field-error" (args "ID" (printf "allowed-%d-error" .Index) "Text" .AllowedProblem)}}
 <label><input type="radio" name="allowed-mode-{{.Index}}" value="all"{{if eq .AllowedMode "all"}} checked{{end}}> All day</label>
 <label><input type="radio" name="allowed-mode-{{.Index}}" value="selected"{{if eq .AllowedMode "selected"}} checked{{end}}> Selected windows</label>
 <div data-allowed-windows>{{template "window-list" (args "Day" $day "Kind" "allowed" "Windows" .Allowed)}}</div>
 </fieldset>
-<fieldset class="times">
+<fieldset class="times"{{if .DeniedProblem}} aria-describedby="denied-{{.Index}}-error"{{end}}>
 <legend>Blocked times</legend>
+{{template "field-error" (args "ID" (printf "denied-%d-error" .Index) "Text" .DeniedProblem)}}
 {{template "window-list" (args "Day" $day "Kind" "denied" "Windows" .Denied)}}
 </fieldset>
 <button type="button" class="quiet" data-copy-day>{{template "icon" "content_copy"}} Copy {{.Name}} to…</button>
@@ -116,11 +120,14 @@
 {{end}}
 <h3>Budget day, warnings and log out</h3>
 <label for="reset">Budget day starts at</label>
-{{template "time-field" (args "ID" "reset" "Label" "Budget day starts at" "Name" "reset" "Value" .Reset)}}
+{{template "time-field" (args "ID" "reset" "Label" "Budget day starts at" "Name" "reset" "Value" .Reset "Problem" .ResetProblem)}}
+{{template "field-error" (args "ID" "reset-error" "Text" .ResetProblem)}}
 <label for="warning">Warn when this many minutes are left (comma separated)</label>
-<input id="warning" type="text" name="warning" value="{{.Warning}}">
+<input id="warning" type="text" name="warning" value="{{.Warning}}"{{if .WarningProblem}} aria-invalid="true" aria-describedby="warning-error"{{end}}>
+{{template "field-error" (args "ID" "warning-error" "Text" .WarningProblem)}}
 <label for="grace">Minutes between locking and logging out</label>
-<input id="grace" type="number" name="grace" min="0" max="1440" value="{{.Grace}}">
+<input id="grace" type="number" name="grace" min="0" max="1440" value="{{.Grace}}"{{if .GraceProblem}} aria-invalid="true" aria-describedby="grace-error"{{end}}>
+{{template "field-error" (args "ID" "grace-error" "Text" .GraceProblem)}}
 <label><input type="checkbox" name="logout" value="1"{{if .LogoutAfterGrace}} checked{{end}}> Log out after the grace period (otherwise the screen only stays locked; text and SSH sessions are always logged out)</label>
 {{end}}
 <p class="form-actions"><button>Save rules</button> <button type="button" class="quiet" data-reset-draft hidden>Reset draft</button></p>
