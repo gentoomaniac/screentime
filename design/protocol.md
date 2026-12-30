@@ -20,7 +20,12 @@ Each poll carries the computer's token and, per login on that computer:
   changes nothing and after an outage the client just sends its latest totals;
 - the minutes of that use that came while the login was not allowed to be used (also a total),
   so the parent can see a child who keeps using a computer after the time is up;
-- whether the account has admin rights on the computer (`sudo -l -U <user>`).
+- whether the account has admin rights on the computer (`sudo -l -U <user>`);
+- the login's open **time request**, if any (design/applet.md), on the report of its newest budget
+  day: a request id (128 random bits in hex, made by the client), the minutes asked for (0 for the
+  rest of the budget day), the note and when it was made. The client repeats it in every poll until
+  the answer shows it was approved or denied, so a lost poll loses nothing; the server tells
+  repeats apart by the id.
 
 The answer carries the child's whole rule set, so an offline client can work out any later day
 itself with the same rules engine. Per login, by uid:
@@ -37,6 +42,10 @@ itself with the same rules engine. Per login, by uid:
   (otherwise they are only locked; text and SSH sessions always are);
 - the active grant, if any: when it ends and whether its time counts toward the budget (see
   `design/rules.md`, Grants); the client keeps it, so a grant works offline until its end;
+- the state of the child's current request as the server sees it: its id, pending, approved or
+  denied, and for an approved one the minutes of the grant (0 for the rest of the budget day; the
+  parent may change what was asked). The client acts only on its own request's id; another login
+  of the same child gets the same answer and ignores it;
 - pending commands: lock now, log out now.
 
 Weekdays are indexed like Go's `time.Weekday`: 0 is Sunday. At top level the answer names the
