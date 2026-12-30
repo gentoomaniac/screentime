@@ -197,7 +197,11 @@ type LoginReport struct {
 	// every poll until the server has answered it, so a lost poll loses nothing;
 	// the server tells repeats apart by the id. Only the newest budget day's
 	// report of a login carries it.
-	OpenRequest   *TimeRequest `protobuf:"bytes,6,opt,name=open_request,json=openRequest,proto3" json:"open_request,omitempty"`
+	OpenRequest *TimeRequest `protobuf:"bytes,6,opt,name=open_request,json=openRequest,proto3" json:"open_request,omitempty"`
+	// Minutes of unlocked use per wall-clock hour of budget_day, in the server's
+	// time zone, for the statistics. Only hours with at least one whole minute;
+	// like used_minutes these are totals, and the server keeps the larger value.
+	Hours         []*HourUsage `protobuf:"bytes,7,rep,name=hours,proto3" json:"hours,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -274,6 +278,68 @@ func (x *LoginReport) GetOpenRequest() *TimeRequest {
 	return nil
 }
 
+func (x *LoginReport) GetHours() []*HourUsage {
+	if x != nil {
+		return x.Hours
+	}
+	return nil
+}
+
+// HourUsage is the use of one login in one hour of a budget day.
+type HourUsage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Hour of the day, 0 to 23.
+	Hour uint32 `protobuf:"varint,1,opt,name=hour,proto3" json:"hour,omitempty"`
+	// Whole minutes used in that hour, 1 to 60.
+	Minutes       uint32 `protobuf:"varint,2,opt,name=minutes,proto3" json:"minutes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HourUsage) Reset() {
+	*x = HourUsage{}
+	mi := &file_screentime_v1_client_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HourUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HourUsage) ProtoMessage() {}
+
+func (x *HourUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_screentime_v1_client_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HourUsage.ProtoReflect.Descriptor instead.
+func (*HourUsage) Descriptor() ([]byte, []int) {
+	return file_screentime_v1_client_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *HourUsage) GetHour() uint32 {
+	if x != nil {
+		return x.Hour
+	}
+	return 0
+}
+
+func (x *HourUsage) GetMinutes() uint32 {
+	if x != nil {
+		return x.Minutes
+	}
+	return 0
+}
+
 // TimeRequest is a child's ask for more time (design/applet.md).
 type TimeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -291,7 +357,7 @@ type TimeRequest struct {
 
 func (x *TimeRequest) Reset() {
 	*x = TimeRequest{}
-	mi := &file_screentime_v1_client_proto_msgTypes[2]
+	mi := &file_screentime_v1_client_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -303,7 +369,7 @@ func (x *TimeRequest) String() string {
 func (*TimeRequest) ProtoMessage() {}
 
 func (x *TimeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_screentime_v1_client_proto_msgTypes[2]
+	mi := &file_screentime_v1_client_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -316,7 +382,7 @@ func (x *TimeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimeRequest.ProtoReflect.Descriptor instead.
 func (*TimeRequest) Descriptor() ([]byte, []int) {
-	return file_screentime_v1_client_proto_rawDescGZIP(), []int{2}
+	return file_screentime_v1_client_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *TimeRequest) GetId() string {
@@ -364,7 +430,7 @@ type PollResponse struct {
 
 func (x *PollResponse) Reset() {
 	*x = PollResponse{}
-	mi := &file_screentime_v1_client_proto_msgTypes[3]
+	mi := &file_screentime_v1_client_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -376,7 +442,7 @@ func (x *PollResponse) String() string {
 func (*PollResponse) ProtoMessage() {}
 
 func (x *PollResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_screentime_v1_client_proto_msgTypes[3]
+	mi := &file_screentime_v1_client_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -389,7 +455,7 @@ func (x *PollResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollResponse.ProtoReflect.Descriptor instead.
 func (*PollResponse) Descriptor() ([]byte, []int) {
-	return file_screentime_v1_client_proto_rawDescGZIP(), []int{3}
+	return file_screentime_v1_client_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PollResponse) GetTimeZone() string {
@@ -475,7 +541,7 @@ type LoginState struct {
 
 func (x *LoginState) Reset() {
 	*x = LoginState{}
-	mi := &file_screentime_v1_client_proto_msgTypes[4]
+	mi := &file_screentime_v1_client_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -487,7 +553,7 @@ func (x *LoginState) String() string {
 func (*LoginState) ProtoMessage() {}
 
 func (x *LoginState) ProtoReflect() protoreflect.Message {
-	mi := &file_screentime_v1_client_proto_msgTypes[4]
+	mi := &file_screentime_v1_client_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -500,7 +566,7 @@ func (x *LoginState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginState.ProtoReflect.Descriptor instead.
 func (*LoginState) Descriptor() ([]byte, []int) {
-	return file_screentime_v1_client_proto_rawDescGZIP(), []int{4}
+	return file_screentime_v1_client_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *LoginState) GetResetMinute() uint32 {
@@ -602,7 +668,7 @@ type RequestAnswer struct {
 
 func (x *RequestAnswer) Reset() {
 	*x = RequestAnswer{}
-	mi := &file_screentime_v1_client_proto_msgTypes[5]
+	mi := &file_screentime_v1_client_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +680,7 @@ func (x *RequestAnswer) String() string {
 func (*RequestAnswer) ProtoMessage() {}
 
 func (x *RequestAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_screentime_v1_client_proto_msgTypes[5]
+	mi := &file_screentime_v1_client_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -627,7 +693,7 @@ func (x *RequestAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestAnswer.ProtoReflect.Descriptor instead.
 func (*RequestAnswer) Descriptor() ([]byte, []int) {
-	return file_screentime_v1_client_proto_rawDescGZIP(), []int{5}
+	return file_screentime_v1_client_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RequestAnswer) GetId() string {
@@ -664,7 +730,7 @@ type DayWindows struct {
 
 func (x *DayWindows) Reset() {
 	*x = DayWindows{}
-	mi := &file_screentime_v1_client_proto_msgTypes[6]
+	mi := &file_screentime_v1_client_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +742,7 @@ func (x *DayWindows) String() string {
 func (*DayWindows) ProtoMessage() {}
 
 func (x *DayWindows) ProtoReflect() protoreflect.Message {
-	mi := &file_screentime_v1_client_proto_msgTypes[6]
+	mi := &file_screentime_v1_client_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,7 +755,7 @@ func (x *DayWindows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DayWindows.ProtoReflect.Descriptor instead.
 func (*DayWindows) Descriptor() ([]byte, []int) {
-	return file_screentime_v1_client_proto_rawDescGZIP(), []int{6}
+	return file_screentime_v1_client_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DayWindows) GetAllowed() []*TimeWindow {
@@ -720,7 +786,7 @@ type TimeWindow struct {
 
 func (x *TimeWindow) Reset() {
 	*x = TimeWindow{}
-	mi := &file_screentime_v1_client_proto_msgTypes[7]
+	mi := &file_screentime_v1_client_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -732,7 +798,7 @@ func (x *TimeWindow) String() string {
 func (*TimeWindow) ProtoMessage() {}
 
 func (x *TimeWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_screentime_v1_client_proto_msgTypes[7]
+	mi := &file_screentime_v1_client_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -745,7 +811,7 @@ func (x *TimeWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimeWindow.ProtoReflect.Descriptor instead.
 func (*TimeWindow) Descriptor() ([]byte, []int) {
-	return file_screentime_v1_client_proto_rawDescGZIP(), []int{7}
+	return file_screentime_v1_client_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *TimeWindow) GetStartMinute() uint32 {
@@ -768,7 +834,7 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\n" +
 	"\x1ascreentime/v1/client.proto\x12\rscreentime.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"A\n" +
 	"\vPollRequest\x122\n" +
-	"\x06logins\x18\x01 \x03(\v2\x1a.screentime.v1.LoginReportR\x06logins\"\xe6\x01\n" +
+	"\x06logins\x18\x01 \x03(\v2\x1a.screentime.v1.LoginReportR\x06logins\"\x96\x02\n" +
 	"\vLoginReport\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\rR\x03uid\x12\x1d\n" +
 	"\n" +
@@ -776,7 +842,11 @@ const file_screentime_v1_client_proto_rawDesc = "" +
 	"\fused_minutes\x18\x03 \x01(\rR\vusedMinutes\x12\x19\n" +
 	"\bis_admin\x18\x04 \x01(\bR\aisAdmin\x12)\n" +
 	"\x10overtime_minutes\x18\x05 \x01(\rR\x0fovertimeMinutes\x12=\n" +
-	"\fopen_request\x18\x06 \x01(\v2\x1a.screentime.v1.TimeRequestR\vopenRequest\"\x84\x01\n" +
+	"\fopen_request\x18\x06 \x01(\v2\x1a.screentime.v1.TimeRequestR\vopenRequest\x12.\n" +
+	"\x05hours\x18\a \x03(\v2\x18.screentime.v1.HourUsageR\x05hours\"9\n" +
+	"\tHourUsage\x12\x12\n" +
+	"\x04hour\x18\x01 \x01(\rR\x04hour\x12\x18\n" +
+	"\aminutes\x18\x02 \x01(\rR\aminutes\"\x84\x01\n" +
 	"\vTimeRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fspan_minutes\x18\x02 \x01(\rR\vspanMinutes\x12\x12\n" +
@@ -846,42 +916,44 @@ func file_screentime_v1_client_proto_rawDescGZIP() []byte {
 }
 
 var file_screentime_v1_client_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_screentime_v1_client_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_screentime_v1_client_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_screentime_v1_client_proto_goTypes = []any{
 	(RequestState)(0),             // 0: screentime.v1.RequestState
 	(Command)(0),                  // 1: screentime.v1.Command
 	(*PollRequest)(nil),           // 2: screentime.v1.PollRequest
 	(*LoginReport)(nil),           // 3: screentime.v1.LoginReport
-	(*TimeRequest)(nil),           // 4: screentime.v1.TimeRequest
-	(*PollResponse)(nil),          // 5: screentime.v1.PollResponse
-	(*LoginState)(nil),            // 6: screentime.v1.LoginState
-	(*RequestAnswer)(nil),         // 7: screentime.v1.RequestAnswer
-	(*DayWindows)(nil),            // 8: screentime.v1.DayWindows
-	(*TimeWindow)(nil),            // 9: screentime.v1.TimeWindow
-	nil,                           // 10: screentime.v1.PollResponse.LoginsEntry
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(*HourUsage)(nil),             // 4: screentime.v1.HourUsage
+	(*TimeRequest)(nil),           // 5: screentime.v1.TimeRequest
+	(*PollResponse)(nil),          // 6: screentime.v1.PollResponse
+	(*LoginState)(nil),            // 7: screentime.v1.LoginState
+	(*RequestAnswer)(nil),         // 8: screentime.v1.RequestAnswer
+	(*DayWindows)(nil),            // 9: screentime.v1.DayWindows
+	(*TimeWindow)(nil),            // 10: screentime.v1.TimeWindow
+	nil,                           // 11: screentime.v1.PollResponse.LoginsEntry
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
 }
 var file_screentime_v1_client_proto_depIdxs = []int32{
 	3,  // 0: screentime.v1.PollRequest.logins:type_name -> screentime.v1.LoginReport
-	4,  // 1: screentime.v1.LoginReport.open_request:type_name -> screentime.v1.TimeRequest
-	11, // 2: screentime.v1.TimeRequest.made:type_name -> google.protobuf.Timestamp
-	11, // 3: screentime.v1.PollResponse.server_time:type_name -> google.protobuf.Timestamp
-	10, // 4: screentime.v1.PollResponse.logins:type_name -> screentime.v1.PollResponse.LoginsEntry
-	8,  // 5: screentime.v1.LoginState.windows:type_name -> screentime.v1.DayWindows
-	1,  // 6: screentime.v1.LoginState.pending_commands:type_name -> screentime.v1.Command
-	11, // 7: screentime.v1.LoginState.grant_until:type_name -> google.protobuf.Timestamp
-	7,  // 8: screentime.v1.LoginState.request_answer:type_name -> screentime.v1.RequestAnswer
-	0,  // 9: screentime.v1.RequestAnswer.state:type_name -> screentime.v1.RequestState
-	9,  // 10: screentime.v1.DayWindows.allowed:type_name -> screentime.v1.TimeWindow
-	9,  // 11: screentime.v1.DayWindows.denied:type_name -> screentime.v1.TimeWindow
-	6,  // 12: screentime.v1.PollResponse.LoginsEntry.value:type_name -> screentime.v1.LoginState
-	2,  // 13: screentime.v1.ClientService.Poll:input_type -> screentime.v1.PollRequest
-	5,  // 14: screentime.v1.ClientService.Poll:output_type -> screentime.v1.PollResponse
-	14, // [14:15] is the sub-list for method output_type
-	13, // [13:14] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	5,  // 1: screentime.v1.LoginReport.open_request:type_name -> screentime.v1.TimeRequest
+	4,  // 2: screentime.v1.LoginReport.hours:type_name -> screentime.v1.HourUsage
+	12, // 3: screentime.v1.TimeRequest.made:type_name -> google.protobuf.Timestamp
+	12, // 4: screentime.v1.PollResponse.server_time:type_name -> google.protobuf.Timestamp
+	11, // 5: screentime.v1.PollResponse.logins:type_name -> screentime.v1.PollResponse.LoginsEntry
+	9,  // 6: screentime.v1.LoginState.windows:type_name -> screentime.v1.DayWindows
+	1,  // 7: screentime.v1.LoginState.pending_commands:type_name -> screentime.v1.Command
+	12, // 8: screentime.v1.LoginState.grant_until:type_name -> google.protobuf.Timestamp
+	8,  // 9: screentime.v1.LoginState.request_answer:type_name -> screentime.v1.RequestAnswer
+	0,  // 10: screentime.v1.RequestAnswer.state:type_name -> screentime.v1.RequestState
+	10, // 11: screentime.v1.DayWindows.allowed:type_name -> screentime.v1.TimeWindow
+	10, // 12: screentime.v1.DayWindows.denied:type_name -> screentime.v1.TimeWindow
+	7,  // 13: screentime.v1.PollResponse.LoginsEntry.value:type_name -> screentime.v1.LoginState
+	2,  // 14: screentime.v1.ClientService.Poll:input_type -> screentime.v1.PollRequest
+	6,  // 15: screentime.v1.ClientService.Poll:output_type -> screentime.v1.PollResponse
+	15, // [15:16] is the sub-list for method output_type
+	14, // [14:15] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_screentime_v1_client_proto_init() }
@@ -895,7 +967,7 @@ func file_screentime_v1_client_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_screentime_v1_client_proto_rawDesc), len(file_screentime_v1_client_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

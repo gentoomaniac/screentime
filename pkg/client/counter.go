@@ -18,6 +18,8 @@ const (
 	saveInterval = 30 * time.Second
 	// userClass is the logind class of a login by a person; greeters and the like don't count.
 	userClass = "user"
+	// secondsPerHour caps what one slot of the hourly use holds.
+	secondsPerHour = 3600
 )
 
 // Clock gives the wall time, which decides the budget day, and a monotonic time, which decides
@@ -70,7 +72,7 @@ func (c *Counter) State() State {
 	defer c.mu.Unlock()
 	copied := State{Version: c.state.Version, Users: make(map[uint32]*UserState, len(c.state.Users))}
 	for uid, user := range c.state.Users {
-		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), OvertimeSeconds: maps.Clone(user.OvertimeSeconds), Answer: user.Answer, Request: user.Request}
+		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), OvertimeSeconds: maps.Clone(user.OvertimeSeconds), HourSeconds: maps.Clone(user.HourSeconds), Answer: user.Answer, Request: user.Request}
 	}
 	return copied
 }
@@ -238,8 +240,20 @@ func (c *Counter) accrue() {
 			user.OvertimeSeconds[day] += seconds
 		}
 		user.UsedSeconds[day] += seconds
+		if seconds > 0 {
+			if user.HourSeconds == nil {
+				user.HourSeconds = map[string][24]int64{}
+			}
+			hours := user.HourSeconds[day]
+			// The hour that repeats when the clocks go back is counted twice into one slot: an
+			// hour holds at most 3600 s, or the server would refuse the report.
+			hour := wall.In(user.Rules.Location()).Hour()
+			hours[hour] = min(hours[hour]+seconds, secondsPerHour)
+			user.HourSeconds[day] = hours
+		}
 		pruneBudgetDays(user.UsedSeconds, day)
 		pruneBudgetDays(user.OvertimeSeconds, day)
+		pruneBudgetDays(user.HourSeconds, day)
 	}
 }
 
@@ -280,11 +294,11 @@ func budgetDay(now time.Time, userRules UserRules, uid uint32) string {
 // pruneBudgetDays drops the days before the one preceding the current budget day. Days after
 // it stay, so a clock that was set back and then forward again does not lose today's usage.
 // Dates sort as text.
-func pruneBudgetDays(used map[string]int64, current string) {
+func pruneBudgetDays[V any](used map[string]V, current string) {
 	currentDate, err := time.Parse(time.DateOnly, current)
 	if err != nil {
 		return
 	}
 	previous := currentDate.AddDate(0, 0, -1).Format(time.DateOnly)
-	maps.DeleteFunc(used, func(day string, _ int64) bool { return day < previous })
+	maps.DeleteFunc(used, func(day string, _ V) bool { return day < previous })
 }

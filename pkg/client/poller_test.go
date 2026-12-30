@@ -163,7 +163,7 @@ func TestPollStoresAnswer(t *testing.T) {
 
 	p.mustPoll(t)
 
-	p.wantRequest(t, 0, &screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 10, IsAdmin: true})
+	p.wantRequest(t, 0, &screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 10, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: uint32(noonHour), Minutes: 10}}})
 	want := &Answer{
 		Rules: rules.RuleSet{
 			BudgetMinutes: []int{120, 120, 120, 120, 120, 120, 120},
@@ -209,8 +209,8 @@ func TestPollReportsBothBudgetDaysAfterRollover(t *testing.T) {
 	p.mustPoll(t)
 
 	p.wantRequest(t, 0,
-		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 1, IsAdmin: true},
-		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-30", UsedMinutes: 2, IsAdmin: true},
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 1, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: 23, Minutes: 1}}},
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-30", UsedMinutes: 2, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: 0, Minutes: 2}}},
 	)
 }
 
@@ -241,8 +241,8 @@ func TestPollAfterOutageReportsLatestTotals(t *testing.T) {
 
 	p.mustPoll(t)
 
-	p.wantRequest(t, 0, &screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 5, IsAdmin: true})
-	p.wantRequest(t, 1, &screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 12, IsAdmin: true})
+	p.wantRequest(t, 0, &screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 5, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: uint32(noonHour), Minutes: 5}}})
+	p.wantRequest(t, 1, &screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 12, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: uint32(noonHour), Minutes: 12}}})
 }
 
 func TestPollRefusesWrongFingerprint(t *testing.T) {
@@ -386,5 +386,25 @@ func TestPollReportsOvertimeMinutesPerBudgetDay(t *testing.T) {
 	p.wantRequest(t, 0,
 		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-28", UsedMinutes: 60, OvertimeMinutes: 15, IsAdmin: true},
 		&screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 30, OvertimeMinutes: 2, IsAdmin: true},
+	)
+}
+
+func TestPollReportsWholeMinutesPerHourOfBothDays(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{
+		UsedSeconds: map[string]int64{"2026-12-28": 3600, day: 1800},
+		HourSeconds: map[string][24]int64{
+			"2026-12-28": {22: 3599, 23: 59},
+			day:          {0: 60, 7: 119, 8: 0},
+		},
+	}
+	p := newPollerTest(t, state)
+	p.script(answerOf(1000, loginState(day, 90)))
+
+	p.mustPoll(t)
+
+	p.wantRequest(t, 0,
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-28", UsedMinutes: 60, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: 22, Minutes: 59}}},
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: day, UsedMinutes: 30, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: 0, Minutes: 1}, {Hour: 7, Minutes: 1}}},
 	)
 }

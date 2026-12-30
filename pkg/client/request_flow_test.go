@@ -35,9 +35,9 @@ func TestPollReportsThePendingRequestOnTheNewestDay(t *testing.T) {
 	p.mustPoll(t)
 
 	p.wantRequest(t, 0,
-		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 1, IsAdmin: true},
+		&screentimev1.LoginReport{Uid: 1000, BudgetDay: "2026-12-29", UsedMinutes: 1, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: 23, Minutes: 1}}},
 		&screentimev1.LoginReport{
-			Uid: 1000, BudgetDay: "2026-12-30", UsedMinutes: 2, IsAdmin: true,
+			Uid: 1000, BudgetDay: "2026-12-30", UsedMinutes: 2, IsAdmin: true, Hours: []*screentimev1.HourUsage{{Hour: 0, Minutes: 2}},
 			OpenRequest: &screentimev1.TimeRequest{Id: "r1", SpanMinutes: 60, Note: "homework", Made: timestamppb.New(noon)},
 		},
 	)

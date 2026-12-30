@@ -125,6 +125,7 @@ func (p *Poller) poll(ctx context.Context) error {
 				UsedMinutes:     uint32(max(0, user.UsedSeconds[day]/60)),
 				OvertimeMinutes: uint32(max(0, user.OvertimeSeconds[day]/60)),
 				IsAdmin:         isAdmin,
+				Hours:           hourUsages(user.HourSeconds[day]),
 			})
 		}
 		// The open request rides on the newest day's report, and is repeated until answered.
@@ -188,4 +189,15 @@ func (p *Poller) queue(command PendingCommand) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.commands = append(p.commands, command)
+}
+
+// hourUsages lists the hours with at least one whole minute used.
+func hourUsages(seconds [24]int64) []*screentimev1.HourUsage {
+	var hours []*screentimev1.HourUsage
+	for hour, s := range seconds {
+		if s >= 60 {
+			hours = append(hours, &screentimev1.HourUsage{Hour: uint32(hour), Minutes: uint32(s / 60)})
+		}
+	}
+	return hours
 }

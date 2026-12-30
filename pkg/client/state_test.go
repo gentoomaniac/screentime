@@ -68,6 +68,7 @@ func TestStateRoundTrip(t *testing.T) {
 	want.Users[1000] = &UserState{
 		Rules:       UserRules{ResetMinute: 240, TimeZone: "Europe/Berlin"},
 		UsedSeconds: map[string]int64{"2026-12-29": 125},
+		HourSeconds: map[string][24]int64{"2026-12-29": {9: 100, 10: 25}},
 		Request:     &Request{ID: "r1", SpanMinutes: 60, Note: "homework", Made: time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC), State: RequestApproved, GrantedMinutes: 30},
 	}
 

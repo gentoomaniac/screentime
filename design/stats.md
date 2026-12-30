@@ -22,6 +22,9 @@ JavaScript, like the rest of the web page. A range switch (7, 30, 90 days, 1 yea
 - **Per hour:** the client also counts used seconds per wall-clock hour (server time zone, from
   the stored answer) and reports whole minutes per login, budget day and hour, the current and
   previous budget day like the totals; the server keeps the larger value per hour.
+  Daylight saving: when the clocks go back, the repeated hour is one slot of at most 60 minutes
+  (the client caps it, the server caps what it is sent); the day's hours then add up to less than
+  its used minutes. When they go forward, the skipped hour is empty.
 - **Requests and grants:** every request and grant is kept as a history row (who, when, span,
   counts or not, approved or denied), not only the open one.
 

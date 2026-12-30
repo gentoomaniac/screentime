@@ -51,6 +51,20 @@ message LoginReport {
   // the server tells repeats apart by the id. Only the newest budget day's
   // report of a login carries it.
   TimeRequest open_request = 6;
+
+  // Minutes of unlocked use per wall-clock hour of budget_day, in the server's
+  // time zone, for the statistics. Only hours with at least one whole minute;
+  // like used_minutes these are totals, and the server keeps the larger value.
+  repeated HourUsage hours = 7;
+}
+
+// HourUsage is the use of one login in one hour of a budget day.
+message HourUsage {
+  // Hour of the day, 0 to 23.
+  uint32 hour = 1;
+
+  // Whole minutes used in that hour, 1 to 60.
+  uint32 minutes = 2;
 }
 
 // TimeRequest is a child's ask for more time (design/applet.md).

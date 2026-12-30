@@ -102,6 +102,8 @@ func (c *counterTest) wantUsed(t *testing.T, uid uint32, want map[string]int64) 
 var (
 	noon = time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
 	day  = "2026-12-29"
+	// noonHour is the hour of noon in the local time zone, which counts until the rules name another.
+	noonHour = noon.In(time.Local).Hour()
 )
 
 func unlocked(uid uint32) Session {
@@ -369,7 +371,9 @@ func TestCounterRunCountsAndSavesOnExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[uint32]*UserState{1000: {UsedSeconds: map[string]int64{day: 1}}}
+	var hours [24]int64
+	hours[noonHour] = 1
+	want := map[uint32]*UserState{1000: {UsedSeconds: map[string]int64{day: 1}, HourSeconds: map[string][24]int64{day: hours}}}
 	if diff := cmp.Diff(want, saved.Users); diff != "" {
 		t.Errorf("saved users differ (-want +got):\n%s", diff)
 	}
@@ -454,4 +458,62 @@ func TestCounterKeepsOvertimeOfTwoBudgetDays(t *testing.T) {
 	c.elapse(5 * time.Second)
 
 	c.wantOvertime(t, 1000, map[string]int64{"2026-12-28": 20})
+}
+
+func TestCounterCountsHoursInTheRulesTimeZone(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{Rules: UserRules{TimeZone: "Asia/Tokyo"}}
+	// 23:59:40 UTC is 08:59:40 in Tokyo; the tick ending at 09:00:00 belongs to hour 9.
+	c := newCounterTest(t, time.Date(2026, 12, 29, 23, 59, 40, 0, time.UTC), state)
+	c.setSessions(unlocked(1000))
+
+	c.elapse(30 * time.Second)
+
+	got := c.counter.State().Users[1000].HourSeconds
+	want := map[string][24]int64{"2026-12-30": {8: 15, 9: 15}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("hour seconds differ (-want +got):\n%s", diff)
+	}
+}
+
+func TestCounterPrunesHoursWithTheBudgetDays(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{
+		Rules: UserRules{TimeZone: "UTC"},
+		HourSeconds: map[string][24]int64{
+			"2026-12-27": {1: 60},
+			"2026-12-28": {2: 60},
+			day:          {3: 60},
+		},
+	}
+	c := newCounterTest(t, noon, state)
+	c.setSessions(unlocked(1000))
+
+	c.elapse(testTick)
+
+	got := c.counter.State().Users[1000].HourSeconds
+	want := map[string][24]int64{"2026-12-28": {2: 60}, day: {3: 60, 12: 5}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("hour seconds differ (-want +got):\n%s", diff)
+	}
+}
+
+func TestCounterCapsAnHourThatRepeatsWhenTheClocksGoBack(t *testing.T) {
+	state := newState()
+	state.Users[1000] = &UserState{Rules: UserRules{TimeZone: "Europe/Berlin"}}
+	// Berlin goes from 03:00 CEST back to 02:00 CET at 01:00 UTC, so hour 2 lasts from 00:00 to
+	// 02:00 UTC. The day has 25 hours.
+	c := newCounterTest(t, time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC), state)
+	c.setSessions(unlocked(1000))
+
+	c.elapse(2 * time.Hour)
+
+	user := c.counter.State().Users[1000]
+	want := map[string][24]int64{"2026-10-25": {2: 3600, 3: testTick.Milliseconds() / 1000}}
+	if diff := cmp.Diff(want, user.HourSeconds); diff != "" {
+		t.Errorf("hour seconds differ (-want +got):\n%s", diff)
+	}
+	if got := user.UsedSeconds["2026-10-25"]; got != 7200 {
+		t.Errorf("used seconds = %d, want the whole 7200", got)
+	}
 }

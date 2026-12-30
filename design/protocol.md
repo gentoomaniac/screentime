@@ -20,6 +20,8 @@ Each poll carries the computer's token and, per login on that computer:
   changes nothing and after an outage the client just sends its latest totals;
 - the minutes of that use that came while the login was not allowed to be used (also a total),
   so the parent can see a child who keeps using a computer after the time is up;
+- the minutes used per wall-clock hour of that budget day (hour 0 to 23 in the server's time zone,
+  whole minutes, only hours with at least one), also totals, for the statistics (stats.md);
 - whether the account has admin rights on the computer (`sudo -l -U <user>`);
 - the login's open **time request**, if any (design/applet.md), on the report of its newest budget
   day: a request id (128 random bits in hex, made by the client), the minutes asked for (0 for the
