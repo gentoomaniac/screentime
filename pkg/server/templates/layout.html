@@ -1,9 +1,11 @@
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
 {{define "grant"}}
 {{if .Until}}<p class="on">Unlocked until {{.Until}}, {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}.</p>
-<form method="post" action="/children/{{.ChildID}}/grant/end">{{template "csrf" .}}<button>End now</button></form>{{end}}
+<button type="button" data-opens="end-grant-{{.ChildID}}">End now…</button>{{template "end-grant" .}}{{end}}
 {{template "unlock" .}}
 {{end}}
+{{define "end-grant"}}{{template "confirm" (args "ID" (printf "end-grant-%d" .ChildID) "CSRF" .CSRF "Action" (printf "/children/%d/grant/end" .ChildID)
+  "Title" (printf "End %s's unlock?" .ChildName) "Text" (printf "The rules apply to %s again at once, so the computers may lock or log out soon." .ChildName) "Button" "End unlock")}}{{end}}
 {{define "unlock"}}<form method="post" action="/children/{{.ChildID}}/grant">
 {{template "csrf" .}}
 <button name="span" value="15">Unlock 15 min</button>
@@ -33,6 +35,19 @@
 {{end}}
 </div>
 {{end}}{{end}}
+{{/* A dialog that asks before a POST that cannot be undone. It is opened by a button with data-opens
+and takes ID, CSRF, Action, Title, Text, Button and, if the POST needs one, Name and Value. */}}
+{{define "confirm"}}<dialog id="{{.ID}}" aria-labelledby="{{.ID}}-title" aria-describedby="{{.ID}}-text">
+<h2 id="{{.ID}}-title">{{.Title}}</h2>
+<p id="{{.ID}}-text">{{.Text}}</p>
+<form method="post" action="{{.Action}}">
+{{template "csrf" .}}{{if .Name}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+<div class="dialog-actions">
+<button type="button" class="text" data-closes autofocus>Cancel</button>
+<button class="danger">{{.Button}}</button>
+</div>
+</form>
+</dialog>{{end}}
 {{define "icon"}}<svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="/static/icons.svg#{{.}}"></use></svg>{{end}}
 {{define "layout"}}<!doctype html>
 <html lang="en">
@@ -62,5 +77,6 @@
 </div>
 {{with .Flash}}<div class="snackbar" id="snackbar" role="status">{{.}}</div>
 {{end}}<script src="/static/app.js" defer></script>
+<script src="/static/dialogs.js" defer></script>
 </body>
 </html>{{end}}

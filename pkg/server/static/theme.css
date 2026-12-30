@@ -330,3 +330,12 @@ details.unlock[open] > summary { margin-bottom: .5rem; }
 .chart-data table { font-variant-numeric: tabular-nums; }
 .chart-empty { font-style: italic; }
 .ring-out .track { stroke: var(--error); stroke-opacity: .4; }
+
+/* ---- Dialogs (Beer CSS styles <dialog>; the modal backdrop is ours) ---- */
+dialog[open]::backdrop { opacity: 1; visibility: visible; }
+/* Visibility must not transition: Beer CSS does, and a dialog that is still hidden when it opens can't take the focus. */
+dialog { max-inline-size: min(28rem, calc(100vw - 2rem)); box-sizing: border-box; transition: opacity var(--speed3), transform var(--speed3); }
+dialog h2 { font-size: 1.5rem; margin: 0 0 1rem; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1.5rem; }
+.dialog-actions button { margin: 0; }
+button.danger { background-color: var(--error); color: var(--on-error); }

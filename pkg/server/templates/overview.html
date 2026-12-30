@@ -35,7 +35,7 @@
 {{range .OwnLogins}}<li>{{template "icon" "person_add"}}<span>{{.Computer}} (uid {{.UID}}) has its own budget: {{.Left}} min left ({{.Used}} of {{.Budget}} used)</span></li>
 {{end}}
 {{with .Grant}}{{if .Until}}<li>{{template "icon" "lock_open"}}<span>Unlocked until {{.Until}} · {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}</span>
-<form class="inline" method="post" action="/children/{{.ChildID}}/grant/end">{{template "csrf" .}}<button class="text">End</button></form></li>{{end}}{{end}}
+<button type="button" class="text" data-opens="end-grant-{{.ChildID}}">End…</button>{{template "end-grant" .}}</li>{{end}}{{end}}
 {{range .Reporting}}<li>{{template "icon" "computer"}}<span>{{.Name}} · reported {{.Ago}}</span></li>
 {{end}}
 {{range .Admins}}<li class="warning">{{template "icon" "warning"}}<span>{{.}} has admin rights: can get around the limits</span></li>

@@ -12,11 +12,14 @@
 <p><button>Add minutes</button></p>
 </form>
 {{template "grant" .Grant}}
-<form method="post" action="/children/{{.ID}}/command">
-{{template "csrf" .}}
-<button name="command" value="lock">Lock now</button>
-<button name="command" value="logout">Log out now</button>
-</form>
+<p>
+<button type="button" data-opens="lock-{{.ID}}">Lock now…</button>
+<button type="button" data-opens="logout-{{.ID}}">Log out now…</button>
+</p>
+{{template "confirm" (args "ID" (printf "lock-%d" .ID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ID) "Name" "command" "Value" "lock"
+  "Title" (printf "Lock %s now?" .Name) "Text" "A one-off command, delivered when the computer next checks in." "Button" "Lock now")}}
+{{template "confirm" (args "ID" (printf "logout-%d" .ID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ID) "Name" "command" "Value" "logout"
+  "Title" (printf "Log out %s everywhere?" .Name) "Text" (printf "Ends all of %s's sessions on every computer; unsaved work is lost. A one-off command, delivered when the computer next checks in." .Name) "Button" "Log out")}}
 </section>
 
 {{if .Overtime}}
@@ -49,10 +52,9 @@
 {{end}}
 {{end}}
 <p>The history of this child's use is kept for the graphs. Turning it off deletes everything older than yesterday's budget day and keeps no use per hour.</p>
-<form method="post" action="/children/{{.ID}}/statistics" onsubmit="return confirm('Turn statistics off? The older history of this child is deleted.')">
-{{template "csrf" .}}
-<button name="statistics" value="off">Turn statistics off</button>
-</form>
+<button type="button" data-opens="statistics-off-{{.ID}}">Turn statistics off…</button>
+{{template "confirm" (args "ID" (printf "statistics-off-%d" .ID) "CSRF" .CSRF "Action" (printf "/children/%d/statistics" .ID) "Name" "statistics" "Value" "off"
+  "Title" (printf "Turn statistics off for %s?" .Name) "Text" (printf "Deletes the history of %s's use older than yesterday's budget day, and keeps no use per hour from now on." .Name) "Button" "Turn off and delete")}}
 {{else}}
 <p>Statistics are off for this child, so there are no graphs: only today's and the previous budget day's use is kept, as the limits need it. Turn them on to start keeping the history again.</p>
 <form method="post" action="/children/{{.ID}}/statistics">

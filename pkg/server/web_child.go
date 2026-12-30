@@ -195,7 +195,7 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 		BudgetDay:  status.BudgetDay,
 		Left:       status.MinutesLeft,
 		Overtime:   overtimeDays,
-		Grant:      w.grantControlsFor(csrf, child.ID, input, status),
+		Grant:      w.grantControlsFor(csrf, child, input, status),
 		Statistics: child.Statistics,
 		Request:    request,
 		Form:       formOfChild(child),
@@ -307,8 +307,9 @@ func (w *Web) addMinutes(rw http.ResponseWriter, r *http.Request, csrf string) {
 
 // grantControls is what the overview and the child page need to show and change a child's grant.
 type grantControls struct {
-	CSRF    string
-	ChildID int64
+	CSRF      string
+	ChildID   int64
+	ChildName string
 	// Until is when the active grant ends, empty if there is none; Counts says whether its time
 	// counts toward the limit.
 	Until  string
@@ -331,8 +332,8 @@ func countingText(counts bool) string {
 	return "doesn't count toward the limit"
 }
 
-func (w *Web) grantControlsFor(csrf string, childID int64, input rules.Input, status rules.Status) grantControls {
-	controls := grantControls{CSRF: csrf, ChildID: childID}
+func (w *Web) grantControlsFor(csrf string, child store.Child, input rules.Input, status rules.Status) grantControls {
+	controls := grantControls{CSRF: csrf, ChildID: child.ID, ChildName: child.Name}
 	if status.GrantActive {
 		controls.Until = input.Grant.Until.In(w.location).Format("Mon 15:04")
 		controls.Counts = input.Grant.Counts

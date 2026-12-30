@@ -60,9 +60,21 @@ func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fing
 		pages:          map[string]*template.Template{},
 	}
 	for _, name := range []string{"login", "setup", "overview", "child", "computers", "computer_added", "settings"} {
-		w.pages[name] = template.Must(template.ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
+		w.pages[name] = template.Must(template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return w
+}
+
+// templateFuncs are what the templates may call.
+var templateFuncs = template.FuncMap{
+	// args makes the data of a sub-template from name and value pairs.
+	"args": func(pairs ...any) map[string]any {
+		data := make(map[string]any, len(pairs)/2)
+		for i := 0; i+1 < len(pairs); i += 2 {
+			data[pairs[i].(string)] = pairs[i+1]
+		}
+		return data
+	},
 }
 
 // Register mounts the pages on mux.

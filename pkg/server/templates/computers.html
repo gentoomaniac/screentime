@@ -10,7 +10,9 @@
 <td>uid {{.UID}}: {{.Child}}<br>{{.Budget}}
 {{if .IsAdmin}}<br><span class="warning">Has admin rights: can get around the limits</span>{{end}}
 <br>last seen {{.LastSeen}}</td>
-<td><form method="post" action="/logins/{{.ID}}/unlink" onsubmit="return confirm('Unlink this login? Its used minutes are forgotten.')">{{template "csrf" $}}<button>Unlink</button></form></td>
+<td><button type="button" data-opens="unlink-{{.ID}}">Unlink…</button>
+{{template "confirm" (args "ID" (printf "unlink-%d" .ID) "CSRF" $.CSRF "Action" (printf "/logins/%d/unlink" .ID)
+  "Title" (printf "Unlink %s's login?" .Child) "Text" (printf "Unlinks uid %d, and deletes the use it reported for %s." .UID .Child) "Button" "Unlink")}}</td>
 </tr>
 {{end}}
 </table>
@@ -27,10 +29,9 @@
 <p><button>Link login</button></p>
 </form>
 
-<form method="post" action="/computers/{{.ID}}/remove" onsubmit="return confirm('Remove this computer and its logins? Its client stops working.')">
-{{template "csrf" $}}
-<button>Remove computer</button>
-</form>
+<button type="button" data-opens="remove-computer-{{.ID}}">Remove computer…</button>
+{{template "confirm" (args "ID" (printf "remove-computer-%d" .ID) "CSRF" $.CSRF "Action" (printf "/computers/%d/remove" .ID)
+  "Title" (printf "Remove %s?" .Name) "Text" (printf "Removes %s and its linked logins, and deletes the use it reported. Its client stops working." .Name) "Button" "Remove computer")}}
 </section>
 {{else}}
 <p>No computers yet.</p>

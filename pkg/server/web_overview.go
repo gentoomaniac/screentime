@@ -194,7 +194,7 @@ func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, []*req
 			RingFill:  ringFill(status.MinutesLeft, budget),
 			// Absent from the map means none.
 			Overtime: overtime[status.BudgetDay],
-			Grant:    w.grantControlsFor(csrf, child.ID, input, status),
+			Grant:    w.grantControlsFor(csrf, child, input, status),
 		}
 		lastSeen := store.Login{}
 		lastSeenComputer := ""

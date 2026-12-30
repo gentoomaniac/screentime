@@ -152,7 +152,7 @@ func TestChildPageOffersTheOppositeOfTheCurrentSetting(t *testing.T) {
 	e.logIn()
 
 	page := e.get(e.childPath()).Body.String()
-	for _, want := range []string{`action="/children/1/statistics"`, `onsubmit="return confirm(`, `name="statistics" value="off"`} {
+	for _, want := range []string{`action="/children/1/statistics"`, `data-opens="statistics-off-1"`, `name="statistics" value="off"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the child page with statistics on lacks %q:\n%s", want, page)
 		}

@@ -71,6 +71,9 @@ project already has both; ask there when we get to it).
   the overview come from the same function as the Poll answer. Every change is a POST followed
   by a redirect, except adding a computer: its token is not stored, so the response to that POST
   shows it once. Unlinking a login or removing a computer also deletes the usage it reported.
+  Everything that cannot be undone (log out, lock, end an unlock, unlink, remove a computer or a
+  notification device, statistics off) asks first, in a dialog that names the child and the effect;
+  approving a request does not.
   Pages and static files carry `X-Content-Type-Options: nosniff`.
   What a POST did is told by a snackbar on the page the redirect leads to: the message is kept in
   the logged-in session (not in a cookie the browser could make up), shown once, then forgotten.

@@ -31,7 +31,9 @@
 {{range .Kinds}}<label><input type="checkbox" name="kinds" value="{{.Value}}"{{if .Chosen}} checked{{end}}> {{.Label}}</label>
 {{end}}<button>Save</button>
 </form>
-<form method="post" action="/push/{{.ID}}/remove" onsubmit="return confirm('Remove this device? It gets no more notifications.')">{{template "csrf" $}}<button>Remove</button></form>
+<button type="button" data-opens="remove-device-{{.ID}}">Remove…</button>
+{{template "confirm" (args "ID" (printf "remove-device-%d" .ID) "CSRF" $.CSRF "Action" (printf "/push/%d/remove" .ID)
+  "Title" (printf "Remove %s?" .Name) "Text" "It gets no more notifications." "Button" "Remove device")}}
 <hr>
 {{else}}<p>None yet.</p>
 {{end}}{{if .Devices}}<form method="post" action="/push/test">{{template "csrf" .}}<button>Send a test</button></form>{{end}}
