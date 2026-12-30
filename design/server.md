@@ -131,3 +131,5 @@ fingerprint it prints is the one `serve` uses. `--tls-name` only matters when th
 first made: to change the names, delete the certificate and key and add the clients again with the
 new fingerprint. The time zone defaults to the machine's
 and must have an IANA name.
+
+The Docker image (`Dockerfile`, a static binary on distroless, uid 65532, data in the volume `/data`) is the same `serve` with `SCREENTIME_DATA_DIR=/data`; admin commands run through `docker exec`.

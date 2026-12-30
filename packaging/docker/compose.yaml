@@ -1,0 +1,26 @@
+# Example for the screentime server image. Copy it, adjust the marked values, then:
+#   docker compose up -d
+#   docker compose exec screentime-server screentime-server set-password
+services:
+  screentime-server:
+    image: ghcr.io/gentoomaniac/screentime-server:latest
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    environment:
+      # IANA name of the time zone of the rules and of the budget reset.
+      TZ: Europe/Berlin
+      # Extra names or addresses for the self-signed certificate. Only read when the
+      # certificate is first made, so set it before the first start.
+      SCREENTIME_TLS_NAME: screentime.home.example,192.168.1.10
+    volumes:
+      # The database, the certificate and the push keys. Back it up.
+      - screentime-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  screentime-data:

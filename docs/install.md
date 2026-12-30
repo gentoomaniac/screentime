@@ -46,6 +46,53 @@ front (then `SCREENTIME_LISTEN=127.0.0.1:8443`, and the proxy must pass the clie
 see the rate limit in [design/server.md](../design/server.md)), or reach it over a VPN. Don't
 forward the port to the internet as it is.
 
+## Server as a Docker container
+
+The image `ghcr.io/gentoomaniac/screentime-server` (linux amd64 and arm64) runs the server
+without systemd. Tags are the release without the `v`: `0.1.1`, `0.1` and `latest`. (After the
+first push, the package may need its visibility set to public once, by hand, in the GitHub
+package settings.) It is built from the [Dockerfile](../Dockerfile) on a distroless base: the
+binary is `/usr/bin/screentime-server`, the command is `serve`, it runs as uid and gid 65532
+(`nonroot`) and keeps everything in the volume `/data` (`SCREENTIME_DATA_DIR`). Besides `/data` it
+writes nothing, so it runs with a read-only root file system, `--cap-drop ALL` and
+`no-new-privileges`. It listens on `:8443` with HTTPS, like the package.
+
+```
+docker run -d --name screentime-server --restart unless-stopped \
+  -p 8443:8443 -v screentime-data:/data \
+  -e TZ=Europe/Berlin -e SCREENTIME_TLS_NAME=screentime.home.example,192.168.1.10 \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  ghcr.io/gentoomaniac/screentime-server:latest
+```
+
+[packaging/docker/compose.yaml](../packaging/docker/compose.yaml) is the same as a Compose file.
+
+- **Names before the first start.** The self-signed certificate is made on first start and
+  only contains the container's host name (a random id) and `SCREENTIME_TLS_NAME`, so set that
+  first; changing it later means deleting `tls-cert.pem` and `tls-key.pem` in the volume and adding
+  the clients again with the new fingerprint.
+- **Admin commands** run in the same container, with the same environment and user, so they need
+  no flags:
+
+  ```
+  docker exec -it screentime-server screentime-server set-password
+  docker exec screentime-server screentime-server add-child Anna
+  docker exec screentime-server screentime-server add-computer laptop
+  ```
+
+  `add-computer` prints the token and the certificate fingerprint for the client config.
+- **Backup.** The volume holds the database, the certificate and key (the fingerprint the
+  clients pin) and `vapid.json` (the push key). Back up all of it; a lost certificate means
+  new fingerprints on every client.
+- **Time zone.** `TZ` or `SCREENTIME_TIME_ZONE`, an IANA name; the image has the zone database.
+- **Reverse proxy.** Without a published port, a proxy (Traefik, Caddy, nginx) on the same
+  network passes requests to `https://screentime-server:8443`; it has to accept the
+  self-signed certificate of the server (a skipped verification, or the certificate in its trust
+  store). A proxy with a real certificate is also what a phone needs for notifications. Clients
+  that connect through such a proxy leave `fingerprint` out of their config, so they check the
+  proxy's certificate against the system's CAs; the fingerprint `add-computer` prints is the
+  self-signed certificate behind the proxy and is of no use to them.
+
 ## Notifications on a phone (optional)
 
 The web page can be installed as an app and tell you when a child asks for more time: "Anna

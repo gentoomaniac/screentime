@@ -1,0 +1,15 @@
+# Keep the build context small; .deploy holds the deploy key and must never get into an image.
+.git
+.claude
+.deploy
+.github
+dist
+release-assets
+applet
+assets
+docs
+design
+packaging
+scripts
+Dockerfile
+.dockerignore
