@@ -1,6 +1,11 @@
 {{define "content"}}
+<nav class="tabs" aria-label="Pages of {{.Name}}">
+<a href="/children/{{.ID}}"{{if eq .Tab "today"}} aria-current="page"{{end}}>Today</a>
+<a href="/children/{{.ID}}/rules"{{if eq .Tab "rules"}} aria-current="page"{{end}}>Rules</a>
+<a href="/children/{{.ID}}/statistics"{{if eq .Tab "statistics"}} aria-current="page"{{end}}>Statistics</a>
+</nav>
 {{if .Errors}}<div class="error"><p>Not saved:</p><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-
+{{if eq .Tab "today"}}
 <section>
 <div class="card-head"><h2>Today</h2>{{template "child-menu" .Grant}}</div>
 {{template "request" .Request}}
@@ -23,7 +28,7 @@
 {{end}}</ul>
 </section>
 {{end}}
-
+{{else if eq .Tab "statistics"}}
 <section>
 <h2>Statistics</h2>
 {{if .Statistics}}
@@ -55,7 +60,7 @@
 </form>
 {{end}}
 </section>
-
+{{else}}
 <section id="rules">
 <h2>Rules</h2>
 <form method="post" action="/children/{{.ID}}">
@@ -83,4 +88,5 @@
 <p><button>Save rules</button></p>
 </form>
 </section>
+{{end}}
 {{end}}

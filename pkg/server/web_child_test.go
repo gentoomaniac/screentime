@@ -28,6 +28,10 @@ func annasForm() url.Values {
 
 func (e *webEnv) childPath() string { return fmt.Sprintf("/children/%d", e.anna.ID) }
 
+func (e *webEnv) rulesPath() string { return e.childPath() + "/rules" }
+
+func (e *webEnv) statisticsPath() string { return e.childPath() + "/statistics" }
+
 func TestEditChildStoresTheRules(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
@@ -42,7 +46,7 @@ func TestEditChildStoresTheRules(t *testing.T) {
 	form.Set("budget-0", "180") // Sunday
 	form.Set("allowed-1", "09:00-11:00, 15:00-17:00")
 	form.Set("denied-6", "00:00-07:30")
-	wantRedirect(t, e.post(e.childPath(), form), e.childPath())
+	wantRedirect(t, e.post(e.childPath(), form), e.rulesPath())
 
 	want := before
 	want.Children = []store.Child{e.anna}
@@ -69,7 +73,7 @@ func TestEditChildShowsWhatIsStored(t *testing.T) {
 	form.Set("reset", "04:00")
 	e.post(e.childPath(), form)
 
-	page := e.get(e.childPath()).Body.String()
+	page := e.get(e.rulesPath()).Body.String()
 	for _, want := range []string{
 		`name="allowed-3" value="09:00-11:00"`, `name="reset" value="04:00"`, `name="budget-1" min="0" max="1440" value="120"`,
 		`name="warning" value="10, 2"`, `name="grace" min="0" max="1440" value="10"`,
@@ -83,18 +87,18 @@ func TestEditChildShowsWhatIsStored(t *testing.T) {
 func TestEditChildLogoutCheckboxIsShownAndTurnedOff(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
-	if page := e.get(e.childPath()).Body.String(); strings.Contains(page, `name="logout" value="1" checked`) {
+	if page := e.get(e.rulesPath()).Body.String(); strings.Contains(page, `name="logout" value="1" checked`) {
 		t.Errorf("a new child's page has the logout box checked:\n%s", page)
 	}
 
 	form := annasForm()
 	form.Set("logout", "1")
 	e.post(e.childPath(), form)
-	if page := e.get(e.childPath()).Body.String(); !strings.Contains(page, `name="logout" value="1" checked`) {
+	if page := e.get(e.rulesPath()).Body.String(); !strings.Contains(page, `name="logout" value="1" checked`) {
 		t.Errorf("the page does not show the logout box checked:\n%s", page)
 	}
 
-	wantRedirect(t, e.post(e.childPath(), annasForm()), e.childPath()) // box unchecked sends nothing
+	wantRedirect(t, e.post(e.childPath(), annasForm()), e.rulesPath()) // box unchecked sends nothing
 	want := e.dump()
 	want.Children = []store.Child{e.anna}
 	if diff := cmp.Diff(want, e.dump()); diff != "" {

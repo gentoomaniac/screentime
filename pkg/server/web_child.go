@@ -21,8 +21,25 @@ var weekdayOrder = []time.Weekday{
 	time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday, time.Sunday,
 }
 
+// The tabs of the child page, as the last part of their path.
+const (
+	tabToday      = "today"
+	tabRules      = "rules"
+	tabStatistics = "statistics"
+)
+
+// childTabPath is the address of a tab of the child page: Today is the child's own address.
+func childTabPath(id int64, tab string) string {
+	if tab == tabToday {
+		return fmt.Sprintf("/children/%d", id)
+	}
+	return fmt.Sprintf("/children/%d/%s", id, tab)
+}
+
 type childPage struct {
 	page
+	// Tab is the tab shown: today, rules or statistics.
+	Tab       string
 	ID        int64
 	Name      string
 	BudgetDay string
@@ -167,7 +184,7 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 	return form, problems
 }
 
-func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csrf string) (childPage, error) {
+func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csrf, tab string) (childPage, error) {
 	input, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, w.now())
 	if err != nil {
 		return childPage{}, err
@@ -194,6 +211,7 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 	}
 	return childPage{
 		page:       w.loggedInPage(r, "overview", child.Name, csrf),
+		Tab:        tab,
 		ID:         child.ID,
 		Name:       child.Name,
 		BudgetDay:  status.BudgetDay,
@@ -206,51 +224,61 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 	}, nil
 }
 
-func (w *Web) showChild(rw http.ResponseWriter, r *http.Request, csrf string) {
-	id, ok := pathID(rw, r)
-	if !ok {
-		return
-	}
-	// A notification and the overview lead to the review of a request.
-	if requestID := r.URL.Query().Get("approve"); requestID != "" {
-		w.showReview(rw, r, csrf, id, requestID)
-		return
-	}
-	chosen, ok := statsRangeNamed(r.URL.Query().Get("range"))
-	if !ok {
-		http.Error(rw, "unknown range, want 7d, 30d, 90d or 1y", http.StatusBadRequest)
-		return
-	}
-	var data childPage
-	err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
-		child, err := tx.ChildByID(id)
+// showChildTab shows one tab of the child page. A push notification and the overview lead to the
+// review of a request at the address of Today, and the statistics used to be there too: their
+// range switch is sent on.
+func (w *Web) showChildTab(tab string) func(rw http.ResponseWriter, r *http.Request, csrf string) {
+	return func(rw http.ResponseWriter, r *http.Request, csrf string) {
+		id, ok := pathID(rw, r)
+		if !ok {
+			return
+		}
+		if tab == tabToday {
+			if requestID := r.URL.Query().Get("approve"); requestID != "" {
+				w.showReview(rw, r, csrf, id, requestID)
+				return
+			}
+			if r.URL.Query().Has("range") {
+				http.Redirect(rw, r, childTabPath(id, tabStatistics)+"?"+r.URL.RawQuery, http.StatusSeeOther)
+				return
+			}
+		}
+		chosen, ok := statsRangeNamed(r.URL.Query().Get("range"))
+		if !ok {
+			http.Error(rw, "unknown range, want 7d, 30d, 90d or 1y", http.StatusBadRequest)
+			return
+		}
+		var data childPage
+		err := w.store.InTx(r.Context(), func(tx *store.Tx) error {
+			child, err := tx.ChildByID(id)
+			if err != nil {
+				return err
+			}
+			if data, err = w.newChildPage(tx, r, child, csrf, tab); err != nil {
+				return err
+			}
+			if tab != tabStatistics || !child.Statistics {
+				return nil
+			}
+			today, err := time.Parse(time.DateOnly, data.BudgetDay)
+			if err != nil {
+				return err
+			}
+			data.Graphs, err = w.newStatsView(tx, child, today, chosen)
+			return err
+		})
 		if err != nil {
-			return err
+			w.fail(rw, r, err)
+			return
 		}
-		if data, err = w.newChildPage(tx, r, child, csrf); err != nil {
-			return err
-		}
-		if !child.Statistics {
-			return nil
-		}
-		today, err := time.Parse(time.DateOnly, data.BudgetDay)
-		if err != nil {
-			return err
-		}
-		data.Graphs, err = w.newStatsView(tx, child, today, chosen)
-		return err
-	})
-	if err != nil {
-		w.fail(rw, r, err)
-		return
+		w.render(rw, http.StatusOK, "child", data)
 	}
-	w.render(rw, http.StatusOK, "child", data)
 }
 
 // changeChild runs change on the child in a transaction. If change returns problems it must not
-// have stored anything; the child page is shown again with them, and with the form as change left
-// it in data. Otherwise change says in data.Done what it did, and the child page is loaded again.
-func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf string, change func(tx *store.Tx, child *store.Child, data *childPage) (problems []string, err error)) {
+// have stored anything; the tab of the child page is shown again with them, and with the form as
+// change left it in data. Otherwise change says in data.Done what it did, and the tab is loaded again.
+func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf, tab string, change func(tx *store.Tx, child *store.Child, data *childPage) (problems []string, err error)) {
 	id, ok := pathID(rw, r)
 	if !ok {
 		return
@@ -262,7 +290,7 @@ func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf string, 
 		if err != nil {
 			return err
 		}
-		if data, err = w.newChildPage(tx, r, child, csrf); err != nil {
+		if data, err = w.newChildPage(tx, r, child, csrf, tab); err != nil {
 			return err
 		}
 		problems, err = change(tx, &child, &data)
@@ -277,11 +305,11 @@ func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf string, 
 		w.render(rw, http.StatusBadRequest, "child", data)
 		return
 	}
-	w.redirectWithFlash(rw, r, fmt.Sprintf("/children/%d", id), data.Done)
+	w.redirectWithFlash(rw, r, childTabPath(id, tab), data.Done)
 }
 
 func (w *Web) editChild(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabRules, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		form, problems := applyForm(r, child)
 		data.Form = form
 		if len(problems) > 0 {
@@ -296,7 +324,7 @@ func (w *Web) editChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 }
 
 func (w *Web) addMinutes(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		minutes, err := parseMinutes(r.PostFormValue("minutes"), minutesPerDay)
 		if err != nil || minutes == 0 {
 			return []string{"Add minutes: want a whole number of minutes from 1 to " + strconv.Itoa(minutesPerDay)}, nil
@@ -422,7 +450,7 @@ const unlockMinutes = 60
 var grantSpans = map[string]time.Duration{"15": 15 * time.Minute, "30": 30 * time.Minute, "60": time.Hour, "120": 2 * time.Hour, "180": 3 * time.Hour}
 
 func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		now := w.now()
 		grant := rules.Grant{Counts: r.PostFormValue("counts") != ""}
 		span := r.PostFormValue("span")
@@ -459,7 +487,7 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 }
 
 func (w *Web) endGrant(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		data.Done = fmt.Sprintf("Ended %s's unlock", child.Name)
 		return nil, tx.EndGrant(child.ID, w.now())
 	})
@@ -468,7 +496,7 @@ func (w *Web) endGrant(rw http.ResponseWriter, r *http.Request, csrf string) {
 // setStatistics turns the child's statistics on or off. Turning them off deletes the older history
 // at once; the page asks first.
 func (w *Web) setStatistics(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabStatistics, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		choice := r.PostFormValue("statistics")
 		if choice != "on" && choice != "off" {
 			return []string{"Statistics: choose on or off"}, nil
@@ -496,7 +524,7 @@ func (w *Web) commandChild(rw http.ResponseWriter, r *http.Request, csrf string)
 		http.Error(rw, "unknown command", http.StatusBadRequest)
 		return
 	}
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		// Never "locked": a command only reaches the computer when it next checks in.
 		data.Done = fmt.Sprintf("%s queued for %s; delivered when the computer next checks in", strings.ToUpper(name[:1])+name[1:], child.Name)
 		return nil, tx.AddCommand(child.ID, command)

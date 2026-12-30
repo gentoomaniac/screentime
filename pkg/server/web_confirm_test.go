@@ -67,7 +67,7 @@ func TestChildPageAsksBeforeLockingLoggingOutEndingAnUnlockAndTurningStatisticsO
 	wantDialog(t, page, "logout-1", `/children/1/command`, `name="command" value="logout"`,
 		"Ends all of Anna&#39;s sessions on every computer; unsaved work is lost.")
 	wantDialog(t, page, "end-grant-1", `/children/1/grant/end`, "End Anna&#39;s unlock?")
-	wantDialog(t, page, "statistics-off-1", `/children/1/statistics`, `name="statistics" value="off"`,
+	wantDialog(t, e.get(e.statisticsPath()).Body.String(), "statistics-off-1", `/children/1/statistics`, `name="statistics" value="off"`,
 		"Deletes the history of Anna&#39;s use older than yesterday&#39;s budget day")
 }
 

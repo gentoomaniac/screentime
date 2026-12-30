@@ -372,3 +372,22 @@ button.danger { background-color: var(--error); color: var(--on-error); }
 }
 .menu-wrap menu [role=menuitem]:hover { background-color: color-mix(in srgb, currentColor 10%, transparent); }
 .menu-wrap menu [role=menuitem]:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* ---- Tabs of the child page: Material primary tabs, real links ---- */
+.tabs { display: flex; border-bottom: 1px solid var(--outline-variant); margin-top: .5rem; }
+.tabs a {
+  flex: 1;
+  box-sizing: border-box;
+  min-block-size: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1rem;
+  color: var(--on-surface-variant);
+  font-weight: 500;
+  text-decoration: none;
+  border-block-end: 3px solid transparent;
+}
+.tabs a:hover { background-color: color-mix(in srgb, currentColor 8%, transparent); }
+.tabs a[aria-current="page"] { color: var(--primary); border-block-end-color: var(--primary); }
+.tabs a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }

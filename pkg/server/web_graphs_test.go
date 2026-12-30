@@ -71,7 +71,7 @@ func (e *webEnv) seedHistory(days int, computers ...string) {
 
 func (e *webEnv) childPage(query string) *httptest.ResponseRecorder {
 	e.t.Helper()
-	return e.get(fmt.Sprintf("/children/%d%s", e.anna.ID, query))
+	return e.get(fmt.Sprintf("/children/%d/statistics%s", e.anna.ID, query))
 }
 
 func TestStatisticsRange(t *testing.T) {

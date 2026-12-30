@@ -69,7 +69,7 @@ and takes ID, CSRF, Action, Title, Text, Button and, if the POST needs one, Name
 {{define "child-menu"}}<div class="menu-wrap" data-menu data-ui>
 <button type="button" class="circle transparent" id="menu-button-{{.ChildID}}" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-{{.ChildID}}" aria-label="More actions for {{.ChildName}}">{{template "icon" "more_vert"}}</button>
 <menu class="no-wrap" role="menu" id="menu-{{.ChildID}}" aria-labelledby="menu-button-{{.ChildID}}">
-<li role="none"><a role="menuitem" tabindex="-1" href="/children/{{.ChildID}}#rules">Edit rules</a></li>
+<li role="none"><a role="menuitem" tabindex="-1" href="/children/{{.ChildID}}/rules">Edit rules</a></li>
 <li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="lock-{{.ChildID}}">Lock now…</button></li>
 <li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="logout-{{.ChildID}}">Log out all sessions…</button></li>
 </menu>

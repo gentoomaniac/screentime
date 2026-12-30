@@ -77,7 +77,7 @@ func (w *Web) requestViewOf(tx *store.Tx, child store.Child, csrf string) (*requ
 }
 
 func (w *Web) denyRequest(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		denied, err := tx.AnswerRequest(child.ID, r.PostFormValue("request"), store.RequestDenied, 0, w.now())
 		if err != nil {
 			return nil, err
