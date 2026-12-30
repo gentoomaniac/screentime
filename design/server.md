@@ -130,6 +130,6 @@ makes a self-signed one in the data dir on first start (guarded by a file lock, 
 fingerprint it prints is the one `serve` uses. `--tls-name` only matters when the certificate is
 first made: to change the names, delete the certificate and key and add the clients again with the
 new fingerprint. The time zone defaults to the machine's
-and must have an IANA name.
+and must have an IANA name; the Docker image has none, so there it must be set.
 
 The Docker image (`Dockerfile`, a static binary on distroless, uid 65532, data in the volume `/data`) is the same `serve` with `SCREENTIME_DATA_DIR=/data`; admin commands run through `docker exec`.

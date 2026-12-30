@@ -84,7 +84,8 @@ docker run -d --name screentime-server --restart unless-stopped \
 - **Backup.** The volume holds the database, the certificate and key (the fingerprint the
   clients pin) and `vapid.json` (the push key). Back up all of it; a lost certificate means
   new fingerprints on every client.
-- **Time zone.** `TZ` or `SCREENTIME_TIME_ZONE`, an IANA name; the image has the zone database.
+- **Time zone.** Required: set `TZ` or `SCREENTIME_TIME_ZONE` to an IANA name. The image has
+  the zone database but no default zone, and the server won't start without one.
 - **Reverse proxy.** Without a published port, a proxy (Traefik, Caddy, nginx) on the same
   network passes requests to `https://screentime-server:8443`; it has to accept the
   self-signed certificate of the server (a skipped verification, or the certificate in its trust

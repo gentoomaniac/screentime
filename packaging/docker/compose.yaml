@@ -5,10 +5,11 @@ services:
   screentime-server:
     image: ghcr.io/gentoomaniac/screentime-server:latest
     restart: unless-stopped
+    # Behind a reverse proxy on the same network, drop ports: the proxy reaches port 8443.
     ports:
       - "8443:8443"
     environment:
-      # IANA name of the time zone of the rules and of the budget reset.
+      # Required: IANA name of the time zone of the rules and of the budget reset.
       TZ: Europe/Berlin
       # Extra names or addresses for the self-signed certificate. Only read when the
       # certificate is first made, so set it before the first start.
