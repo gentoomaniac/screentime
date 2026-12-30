@@ -14,6 +14,7 @@
 {{end}}
 </section>
 {{end}}
+{{if .Children}}<div class="children">{{end}}
 {{range .Children}}
 <article class="child-card" aria-labelledby="child-{{.ID}}">
 <header><h2 id="child-{{.ID}}"><a href="/children/{{.ID}}">{{.Name}}</a></h2></header>
@@ -53,6 +54,7 @@
 {{else}}
 <p>No children yet.</p>
 {{end}}
+{{if .Children}}</div>{{end}}
 <section>
 <h2>Add a child</h2>
 <form method="post" action="/children">

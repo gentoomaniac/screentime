@@ -136,13 +136,14 @@ hr { border: 0; border-top: 1px solid var(--outline-variant); margin: 1rem 0; }
   min-height: 2.5rem;
 }
 
-.app-bar { inline-size: 100%; justify-content: flex-start; text-align: start; box-sizing: border-box; max-width: 44rem; margin: 0 auto; }
+.app { --content-width: 44rem; }
+.app-bar { inline-size: 100%; justify-content: flex-start; text-align: start; box-sizing: border-box; max-width: var(--content-width); margin: 0 auto; }
 .app-bar h1 { margin: 0; text-align: start; font-size: 1.375rem; font-weight: 500; }
 
 .app-content {
   box-sizing: border-box;
   inline-size: 100%;
-  max-width: 44rem;
+  max-width: var(--content-width);
   margin: 0 auto;
   padding: 0 1rem 6rem;
 }
@@ -209,7 +210,8 @@ svg.icon-inline { inline-size: 1.25rem; block-size: 1.25rem; fill: currentColor;
 
 /* ---- Cards ---- */
 main > section,
-main > article {
+main > article,
+.children > article {
   margin: 1rem 0;
   padding: 1rem;
   border-radius: .75rem;
@@ -253,6 +255,13 @@ legend { padding: 0 .5rem; color: var(--on-surface-variant); font-size: .875rem;
 @media (min-width: 840px) { .snackbar { inset-block-end: 1.5rem; inset-inline-start: calc(50% + 2.5rem); } }
 
 /* ---- Overview ---- */
+.children { display: grid; gap: 1rem; margin: 1rem 0; }
+/* !important: Beer CSS gives every article after the first a top margin, which the grid gap replaces. */
+.children > article { margin: 0 !important; }
+@media (min-width: 840px) {
+  .app:has(.children) { --content-width: 64rem; }
+  .children { grid-template-columns: 1fr 1fr; align-items: start; }
+}
 .requests { background-color: var(--tertiary-container); color: var(--on-tertiary-container); }
 .requests a:not(.button), .requests button.text { color: inherit; }
 .request-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .5rem 0; }
@@ -278,8 +287,9 @@ legend { padding: 0 .5rem; color: var(--on-surface-variant); font-size: .875rem;
 .state { display: flex; align-items: center; gap: .25rem; }
 .child-lines { list-style: none; margin: .5rem 0; padding: 0; }
 .child-lines li { display: flex; align-items: flex-start; gap: .5rem; min-height: 2rem; padding-block: .25rem; }
-.child-lines li > svg { margin-top: .125rem; }
+.child-lines li:not(:has(form)) > svg { margin-top: .125rem; }
 .child-lines li > span { flex: 0 1 auto; min-width: 0; }
+.child-lines li:has(form) { align-items: center; }
 .child-lines form { margin-inline-start: auto; }
 .child-lines button { margin: -.25rem 0; }
 .child-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
