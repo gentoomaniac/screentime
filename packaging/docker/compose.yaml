@@ -14,9 +14,11 @@ services:
       # Extra names or addresses for the self-signed certificate. Only read when the
       # certificate is first made, so set it before the first start.
       SCREENTIME_TLS_NAME: screentime.home.example,192.168.1.10
-      # Behind a reverse proxy: its address or the subnet of the shared network, so the login
-      # rate limit counts each client instead of the proxy. Only the proxy belongs here.
-      # SCREENTIME_TRUSTED_PROXIES: 172.16.0.0/12
+      # Behind a reverse proxy: the proxy's own fixed address on the shared network (give it
+      # an ipv4_address), so the login rate limit counts each client instead of the proxy.
+      # Only the proxy belongs here, never a whole range or the network's gateway. Then drop
+      # ports: above too, so nothing else reaches the server.
+      # SCREENTIME_TRUSTED_PROXIES: 172.20.0.2
     volumes:
       # The database, the certificate and the push keys. Back it up.
       - screentime-data:/data

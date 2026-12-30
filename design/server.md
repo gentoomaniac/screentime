@@ -57,7 +57,8 @@ project already has both; ask there when we get to it).
   client is the first address in `X-Forwarded-For` that is not a trusted proxy, read from the
   right, since only what the proxies appended can be believed. An entry that is no address ends
   the reading, as does a header of trusted proxies only: the answer is then the last trusted
-  address read (the leftmost), or the peer. A request from anyone else keeps its peer address,
+  address read before it, or the peer. Entries with a port (`1.2.3.4:5678`) count as
+  no address; only bare addresses are supported. A request from anyone else keeps its peer address,
   whatever the header says. There is no limit over all clients together, so a
   child on the home network cannot lock the parent out. The CPU is protected instead: at most 2
   bcrypt checks run at a time, the other logins wait.

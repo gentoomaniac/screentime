@@ -95,11 +95,16 @@ docker run -d --name screentime-server --restart unless-stopped \
   self-signed certificate behind the proxy and is of no use to them.
 - **Rate limit behind a proxy.** The login limit (5 wrong passwords in 15 minutes) counts per
   client address. Behind a proxy that is the proxy's address for everybody, so one child's
-  wrong guesses lock the parents out too. Set `SCREENTIME_TRUSTED_PROXIES` to the proxy's
-  address or range (for Traefik in Docker, the Docker networks' `172.16.0.0/12`, or better the
-  one network's subnet) and the server uses the client address from the proxy's
-  `X-Forwarded-For` header instead. List only the proxy: anyone in that range can name any
-  client address.
+  wrong guesses lock the parents out too. Set `SCREENTIME_TRUSTED_PROXIES` to the proxy's own
+  address and the server uses the client address from the proxy's `X-Forwarded-For` header
+  instead. List only the proxy: whoever connects from a listed address can name any client
+  address, and so guess passwords without limit. In Docker, give the proxy a fixed address on
+  the shared network (compose `ipv4_address` in a network with an `ipam` subnet) and trust
+  only that `/32`. Don't trust a whole range, and never one that holds the Docker gateway
+  (such as `172.18.0.1`): with a published port, Docker's own relay (`docker-proxy`) hands
+  some direct connections to the server with the gateway as the sender. If you do trust a
+  range, drop `ports:` so nothing but the proxy can reach the server. Docker also hands out
+  `192.168.x.x` networks, so the range is not always `172.16.0.0/12`.
 
 ## Notifications on a phone (optional)
 
