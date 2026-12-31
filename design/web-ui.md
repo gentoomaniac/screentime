@@ -46,6 +46,22 @@ child out).
   for what the client could not read), a message while there is none, then **Who used it**: a table
   per child (today, 7 days, 30 days, in minutes) and per child the daily graph with its data table.
   The ⋮ actions stay on the Computers page; the computer page links there.
+- **Mode and Activity on the computer page** (T27): at the top, **Mode** says what the computer
+  does, as its client confirmed it: "Armed", "Test mode" (with a sentence that nothing is locked,
+  logged out, shown or refused) or "Not checked in yet". A button offers the other mode, **Arm…**
+  or **Back to test mode…**, behind a confirm dialog that says what happens ("From its next
+  check-in Laptop locks, logs out and refuses logins for real."); the choice applies at the
+  client's next poll. Until the client confirms it the page says "Arming requested; applies when
+  Laptop next checks in." (or "Back to test mode requested ...") and keeps showing the confirmed
+  mode, never "Armed" ahead of the client. A client that confirms no mode is older than 0.4 and
+  enforces whatever was chosen: "This client is older than 0.4 and enforces anyway." Below it,
+  **Activity, last 7 days**: newest first, time and a sentence naming the child through the login
+  ("Would lock Anna's session · time used up", "Locked Anna's session · ..."; "uid 1005" for a
+  uid nobody is linked to), at most 200 entries, a hint when empty. A computer added now starts in
+  test mode.
+- **Test mode on the overview and the child profile** (T27): one warning line per linked computer
+  in test mode, "Laptop is in test mode: nothing is locked", in the card's lines, so nobody takes a
+  computer in test mode for enforcing. It goes once the computer confirms armed.
 - **Settings:** retention, theme, notifications on this device, sign out.
 
 ## Key flows

@@ -21,6 +21,8 @@
 <button type="button" class="text" data-opens="end-grant-{{.ChildID}}">End…</button>{{template "end-grant" .}}</li>{{end}}{{end}}
 {{range .Reporting}}<li>{{template "icon" "computer"}}<span>{{.Name}} · reported {{.Ago}}</span></li>
 {{end}}
+{{range .TestMode}}<li class="warning">{{template "icon" "warning"}}<span>{{.}} is in test mode: nothing is locked</span></li>
+{{end}}
 {{range .Admins}}<li class="warning">{{template "icon" "warning"}}<span>{{.}} has admin rights: can get around the limits</span></li>
 {{end}}
 {{if not .Linked}}<li class="muted">No computers linked yet.</li>

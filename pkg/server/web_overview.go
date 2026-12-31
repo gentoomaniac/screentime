@@ -51,6 +51,8 @@ type childOverview struct {
 	OwnLogins []loginOverview
 	// Reporting are the computers that reported a login of the child within loginIsOnWithin.
 	Reporting []computerSeen
+	// TestMode are the computers of the child that are in test mode, where nothing is locked.
+	TestMode []string
 	// Admins are the logins that can get around the limits.
 	Admins []string
 	// LastSeen says when a login of the child was last seen, if no computer reported just now.
@@ -146,6 +148,7 @@ func (w *Web) showOverview(rw http.ResponseWriter, r *http.Request, csrf string,
 type overviewFacts struct {
 	now           time.Time
 	computerNames map[int64]string
+	computers     map[int64]store.Computer
 	logins        []store.Login
 }
 
@@ -154,9 +157,10 @@ func (w *Web) overviewFactsOf(tx *store.Tx) (overviewFacts, error) {
 	if err != nil {
 		return overviewFacts{}, err
 	}
-	facts := overviewFacts{now: w.now(), computerNames: map[int64]string{}}
+	facts := overviewFacts{now: w.now(), computerNames: map[int64]string{}, computers: map[int64]store.Computer{}}
 	for _, computer := range computers {
 		facts.computerNames[computer.ID] = computer.Name
+		facts.computers[computer.ID] = computer
 	}
 	facts.logins, err = tx.Logins()
 	return facts, err
@@ -255,6 +259,7 @@ func (w *Web) overviewOf(tx *store.Tx, csrf string, child store.Child, facts ove
 			})
 		}
 	}
+	overview.TestMode = testModeComputers(facts.logins, facts.computers, child.ID)
 	for name, seen := range reporting {
 		overview.Reporting = append(overview.Reporting, computerSeen{Name: name, Ago: ago(now.Sub(seen))})
 	}

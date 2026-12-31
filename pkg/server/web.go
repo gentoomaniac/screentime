@@ -105,6 +105,7 @@ func (w *Web) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /computers/{id}", w.authenticated(w.showComputer))
 	mux.HandleFunc("POST /computers", w.authenticated(w.addComputer))
 	mux.HandleFunc("POST /computers/{id}/logins", w.authenticated(w.linkLogin))
+	mux.HandleFunc("POST /computers/{id}/mode", w.authenticated(w.setMode))
 	mux.HandleFunc("POST /computers/{id}/remove", w.authenticated(w.removeComputer))
 	mux.HandleFunc("POST /logins/{id}/unlink", w.authenticated(w.unlinkLogin))
 }

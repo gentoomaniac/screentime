@@ -1,4 +1,30 @@
 {{define "content"}}
+<section aria-labelledby="mode-title">
+<h2 id="mode-title">Mode</h2>
+<p class="mode-headline"><strong>{{.Mode.Headline}}</strong></p>
+{{if eq .Mode.Headline "Test mode"}}<p>{{.Name}} is connected and counts, but nothing is locked, logged out or shown, and logins are not refused. The activity below says what would have happened.</p>{{end}}
+{{with .Mode.Pending}}<p class="warning">{{template "icon" "schedule"}} {{.}}</p>{{end}}
+{{if .Mode.Armed}}<p><button type="button" class="quiet" data-opens="mode-test">Back to test mode…</button></p>
+{{template "confirm" (args "ID" "mode-test" "CSRF" $.CSRF "Action" (printf "/computers/%d/mode" .ID) "Name" "mode" "Value" "test"
+  "Title" (printf "Put %s back in test mode?" .Name) "Text" (printf "From its next check-in %s only records what it would do: nothing is locked, logged out or refused, and nobody gets a notice." .Name) "Button" "Back to test mode")}}
+{{else}}<p><button type="button" data-opens="mode-armed">Arm…</button></p>
+{{template "confirm" (args "ID" "mode-armed" "CSRF" $.CSRF "Action" (printf "/computers/%d/mode" .ID) "Name" "mode" "Value" "armed"
+  "Title" (printf "Arm %s?" .Name) "Text" (printf "From its next check-in %s locks, logs out and refuses logins for real." .Name) "Button" "Arm")}}
+{{end}}
+</section>
+
+<section aria-labelledby="activity-title">
+<h2 id="activity-title">Activity, last 7 days</h2>
+{{if .Activity}}
+<table class="activity">
+<thead><tr><th scope="col">When</th><th scope="col">What</th></tr></thead>
+{{range .Activity}}<tr><td>{{.When}}</td><td>{{.Text}}</td></tr>
+{{end}}</table>
+{{else}}
+<p>Nothing yet. Locks, log outs, notices and refused logins show here, as they happen or as they would have in test mode.</p>
+{{end}}
+</section>
+
 <section>
 <h2>System</h2>
 {{with .NotReported}}<p>{{.}}</p>{{end}}

@@ -21,6 +21,12 @@ const (
 
 type computerPage struct {
 	page
+	ID   int64
+	Name string
+	// Mode is what the computer does, and what the parents asked for.
+	Mode modeView
+	// Activity is what the client did or would have done in the last days, newest first.
+	Activity []activityRow
 	// Facts are what the computer is, in the order shown.
 	Facts []fact
 	// NotReported says why there is no system information; empty if there is.
@@ -131,7 +137,13 @@ func (w *Web) showComputer(rw http.ResponseWriter, r *http.Request, csrf string)
 		if err != nil {
 			return err
 		}
-		data = computerPage{page: w.loggedInPage(r, "computers", computer.Name, csrf), Facts: w.factsOf(computer)}
+		data = computerPage{
+			page: w.loggedInPage(r, "computers", computer.Name, csrf), ID: computer.ID, Name: computer.Name,
+			Mode: describeMode(computer), Facts: w.factsOf(computer),
+		}
+		if data.Activity, err = w.activityOf(tx, computer); err != nil {
+			return err
+		}
 		switch {
 		case computer.System.Reported():
 		case computer.LastPoll.IsZero():
