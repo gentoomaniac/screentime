@@ -39,6 +39,7 @@ type Poller struct {
 	token    string
 	interval time.Duration
 	admins   AdminChecker
+	info     *screentimev1.SystemInfo
 
 	mu       sync.Mutex
 	commands []PendingCommand
@@ -47,14 +48,16 @@ type Poller struct {
 	failing bool
 }
 
-// NewPoller polls the server in config through httpClient.
-func NewPoller(config Config, httpClient *http.Client, counter *Counter, admins AdminChecker) *Poller {
+// NewPoller polls the server in config through httpClient, and tells it the computer's info
+// in every poll.
+func NewPoller(config Config, httpClient *http.Client, counter *Counter, admins AdminChecker, info *screentimev1.SystemInfo) *Poller {
 	return &Poller{
 		counter:  counter,
 		service:  screentimev1connect.NewClientServiceClient(httpClient, config.Server),
 		token:    config.Token,
 		interval: config.PollInterval,
 		admins:   admins,
+		info:     info,
 	}
 }
 
@@ -102,7 +105,7 @@ func (p *Poller) TakeCommands() []PendingCommand {
 // after the rollover while offline, and stores the answer.
 func (p *Poller) poll(ctx context.Context) error {
 	state := p.counter.State()
-	request := &screentimev1.PollRequest{}
+	request := &screentimev1.PollRequest{SystemInfo: p.info}
 	for _, uid := range slices.Sorted(maps.Keys(state.Users)) {
 		user := state.Users[uid]
 		open := user.Request

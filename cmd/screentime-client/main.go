@@ -125,7 +125,7 @@ func (cmd *runCmd) poller(counter *client.Counter) *client.Poller {
 		log.Error().Err(err).Msg("unusable config, not polling the server")
 		return nil
 	}
-	return client.NewPoller(config, httpClient, counter, client.NewSudoAdmins())
+	return client.NewPoller(config, httpClient, counter, client.NewSudoAdmins(), client.GatherSystemInfo(client.OSSource{}, version))
 }
 
 type statusCmd struct {

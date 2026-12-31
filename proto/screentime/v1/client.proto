@@ -21,6 +21,43 @@ service ClientService {
 message PollRequest {
   // One report per login on the computer.
   repeated LoginReport logins = 1;
+
+  // What the computer is, sent in every poll so a server that lost it (restored
+  // from an old backup, reinstalled) learns it at once. Left out by clients
+  // older than the field.
+  SystemInfo system_info = 2;
+}
+
+// SystemInfo describes the computer for the parent's page about it. Every field
+// is empty or zero if the client could not read it; the server treats all of it
+// as untrusted text and numbers.
+message SystemInfo {
+  // The computer's own name, as `hostname` shows it.
+  string hostname = 1;
+
+  // PRETTY_NAME of /etc/os-release, e.g. "Gentoo Linux".
+  string os_name = 2;
+
+  // Kernel release, as `uname -r` shows it.
+  string kernel = 3;
+
+  // CPU architecture in Go's names, e.g. "amd64" or "arm64".
+  string architecture = 4;
+
+  // Model name of the first CPU in /proc/cpuinfo.
+  string cpu_model = 5;
+
+  // Number of logical CPUs in /proc/cpuinfo.
+  uint32 cpu_cores = 6;
+
+  // MemTotal of /proc/meminfo, in bytes.
+  uint64 memory_bytes = 7;
+
+  // When the computer was booted, in unix seconds. Zero if unknown.
+  int64 boot_time = 8;
+
+  // Version of the client program, as `screentime-client --version` shows it.
+  string client_version = 9;
 }
 
 // LoginReport is what the client knows about one login. It carries totals, not

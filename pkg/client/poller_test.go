@@ -96,7 +96,7 @@ func (p *pollerTest) usePoller(t *testing.T, config Config) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.poller = NewPoller(config, httpClient, p.counter, fakeAdmins{1000: true})
+	p.poller = NewPoller(config, httpClient, p.counter, fakeAdmins{1000: true}, testSystemInfo)
 }
 
 func (p *pollerTest) script(polls ...scriptedPoll) {
@@ -115,7 +115,7 @@ func (p *pollerTest) mustPoll(t *testing.T) {
 func (p *pollerTest) wantRequest(t *testing.T, index int, want ...*screentimev1.LoginReport) {
 	t.Helper()
 	got := p.service.requests[index]
-	if diff := cmp.Diff(&screentimev1.PollRequest{Logins: want}, got, protocmp.Transform()); diff != "" {
+	if diff := cmp.Diff(&screentimev1.PollRequest{Logins: want, SystemInfo: testSystemInfo}, got, protocmp.Transform()); diff != "" {
 		t.Errorf("request %d differs (-want +got):\n%s", index, diff)
 	}
 }
@@ -183,6 +183,22 @@ func TestPollStoresAnswer(t *testing.T) {
 	}
 	if got, want := p.counter.State().Users[1000].Rules, (UserRules{TimeZone: "Europe/Berlin"}); got != want {
 		t.Errorf("rules slot %+v, want %+v", got, want)
+	}
+}
+
+var testSystemInfo = &screentimev1.SystemInfo{Hostname: "kid-laptop", OsName: "Gentoo Linux", ClientVersion: "1.2.3"}
+
+func TestPollSendsSystemInfoInEveryPoll(t *testing.T) {
+	p := newPollerTest(t, newState())
+	p.script(answerOf(1000, loginState(day, 120)), answerOf(1000, loginState(day, 120)))
+
+	p.mustPoll(t)
+	p.mustPoll(t)
+
+	for i, request := range p.service.requests {
+		if diff := cmp.Diff(testSystemInfo, request.SystemInfo, protocmp.Transform()); diff != "" {
+			t.Errorf("poll %d: system info differs (-want +got):\n%s", i, diff)
+		}
 	}
 }
 
