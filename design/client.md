@@ -86,7 +86,11 @@ Decided with the user on 2026-12-29 (T7).
   rounded down), the overtime minutes (the same, from the overtime seconds), the minutes per hour
   (the same, from the hour seconds, only hours with a whole minute) and the admin flag. The admin flag is `sudo -n -l -U <user>` run as root: true if
   it lists commands the user may run, cached per uid for 5 minutes; a missing sudo, a timeout (5 s)
-  or an unknown account means false.
+  or an unknown account means false. It also sends the system information about the computer
+  (`GatherSystemInfo`, protocol.md), read once at start through a `SystemSource` (so tests use a
+  fake machine, never the real `/proc`) and repeated in every poll. A field it cannot read stays
+  empty and is logged once, at start; the poll never fails over it. The host name is not re-read
+  while the client runs.
 - **The stored answer:** per uid the whole rule set (as plain Go types, not protobuf), warning and
   grace minutes, minutes left, the budget day it is for, the server time, and the seconds the
   client had counted on that budget day when it made the request (what the server's minutes left

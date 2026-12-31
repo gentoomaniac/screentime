@@ -69,7 +69,13 @@ project already has both; ask there when we get to it).
   whatever the header says. There is no limit over all clients together, so a
   child on the home network cannot lock the parent out. The CPU is protected instead: at most 2
   bcrypt checks run at a time, the other logins wait.
-- **Pages:** overview, one page per child, computers. Server-rendered with `html/template` (never cached).
+- **Pages:** overview, one page per child, computers, one page per computer (`/computers/<id>`,
+  T26: the reported system information with "Up since" in the server's time zone and memory in
+  whole GB of `MemTotal`; "Not reported yet" until the first poll, "The client is older than this
+  server" when polls come without it; per child with a login on it the minutes of the current
+  budget day, the last 7 and the last 30 budget days, and the daily graph of the child's page
+  with this computer as its only series against the child's shared budget over all computers.
+  Children with statistics off have only the last two budget days). Server-rendered with `html/template` (never cached).
   The look and the JavaScript (Material 3, pickers, menus, dialogs; JavaScript may be required)
   are in [web-ui.md](web-ui.md); push is turned on through `/static/push.js` on the settings page. The manifest, icons and service
   worker are public files (the browser fetches them without the session); the CSRF token is also
@@ -100,7 +106,12 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
   warning minutes (default 10 and 2), grace minutes (default 10) and "log out after the grace
   period" (off by default, a checkbox on the child page; see rules.md). A new child gets 120
   minutes every day, reset at 00:00 and no windows.
-- **Computer:** name and the SHA-256 of its token (32 random bytes, shown once, base64url).
+- **Computer:** name and the SHA-256 of its token (32 random bytes, shown once, base64url). It
+  also keeps what its client reports about the machine (host name, OS, kernel, architecture, CPU,
+  memory, boot time, client version; T26, protocol.md) and when it last polled. Poll stores the
+  information only when it differs from what is stored, and sets the poll time every time; a
+  poll without information keeps the stored one. "Reported" means the client version is set,
+  which every reporting client sends.
 - **Login:** a uid on a computer, linked to a child; optionally an own budget per weekday, in
   which case it doesn't count toward the child's shared budget (windows and reset still come from
   the child). It also holds the admin flag and when the client last reported it.

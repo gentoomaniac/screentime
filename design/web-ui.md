@@ -38,7 +38,14 @@ child out).
   range 7d/30d/90d/1y, the collection setting, and the list "After the time was up") and **Rules**
   (weekly editor, reset, warnings, grace, logout policy).
 - **Computers:** add computer (the one-time token page stays), link logins, own budgets, admin
-  warnings; ⋮ per computer: Link login, Remove computer…; per login: Unlink….
+  warnings; ⋮ per computer: Link login, Remove computer…; per login: Unlink…. Each computer's name
+  links to its page, and a line under it says "OS · last report 5 min ago" ("Not reported yet"
+  before its first poll).
+- **Computer page** (`/computers/<id>`, T26): a table of the system information (Name, Host name,
+  OS, Kernel, Architecture, CPU, Memory, Up since, Client version, Last report "x ago"; "Unknown"
+  for what the client could not read), a message while there is none, then **Who used it**: a table
+  per child (today, 7 days, 30 days, in minutes) and per child the daily graph with its data table.
+  The ⋮ actions stay on the Computers page; the computer page links there.
 - **Settings:** retention, theme, notifications on this device, sign out.
 
 ## Key flows

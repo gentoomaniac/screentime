@@ -29,6 +29,16 @@ Each poll carries the computer's token and, per login on that computer:
   the answer shows it was approved or denied, so a lost poll loses nothing; the server tells
   repeats apart by the id.
 
+Besides the logins, every poll carries **system information** about the computer (T26): host
+name, OS name (`PRETTY_NAME` of `/etc/os-release`), kernel release, architecture, CPU model and
+number of logical CPUs (`/proc/cpuinfo`), memory (`MemTotal` of `/proc/meminfo`, in bytes), boot
+time (`btime` of `/proc/stat`, unix seconds) and the client's version. It is in **every** poll, so
+a restarted or reinstalled server learns it at once; a client older than the field sends none and
+the server keeps what it has. A field the client cannot read is empty or 0. The server never
+trusts it: text is cut to 200 bytes (at a character) and stripped of unprintable characters,
+and a number no real computer has (more than 4096 CPUs, more than 1 PiB, a boot time before 2000
+or more than a day ahead) is taken as unknown.
+
 The answer carries the child's whole rule set, so an offline client can work out any later day
 itself with the same rules engine. Per login, by uid:
 
