@@ -118,6 +118,17 @@ var migrations = []string{`
 		added    INTEGER NOT NULL, -- unix seconds
 		kinds    TEXT NOT NULL -- comma-separated kinds of notification this device gets
 	);
+`, `
+	ALTER TABLE computers ADD COLUMN hostname       TEXT    NOT NULL DEFAULT ''; -- what the client reported about the computer
+	ALTER TABLE computers ADD COLUMN os_name        TEXT    NOT NULL DEFAULT '';
+	ALTER TABLE computers ADD COLUMN kernel         TEXT    NOT NULL DEFAULT '';
+	ALTER TABLE computers ADD COLUMN architecture   TEXT    NOT NULL DEFAULT '';
+	ALTER TABLE computers ADD COLUMN cpu_model      TEXT    NOT NULL DEFAULT '';
+	ALTER TABLE computers ADD COLUMN cpu_cores      INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE computers ADD COLUMN memory_bytes   INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE computers ADD COLUMN boot_time      INTEGER NOT NULL DEFAULT 0; -- unix seconds; 0 if unknown
+	ALTER TABLE computers ADD COLUMN client_version TEXT    NOT NULL DEFAULT ''; -- empty until a client that reports system information polls
+	ALTER TABLE computers ADD COLUMN last_poll      INTEGER; -- unix seconds; NULL until the first poll
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

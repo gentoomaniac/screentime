@@ -427,6 +427,16 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 	// child in it. Columns added since are dropped too, so their migrations can run again: a later
 	// migration has to add its undoing to this list, and the version number below stays at 3.
 	for _, statement := range []string{
+		"ALTER TABLE computers DROP COLUMN last_poll",
+		"ALTER TABLE computers DROP COLUMN client_version",
+		"ALTER TABLE computers DROP COLUMN boot_time",
+		"ALTER TABLE computers DROP COLUMN memory_bytes",
+		"ALTER TABLE computers DROP COLUMN cpu_cores",
+		"ALTER TABLE computers DROP COLUMN cpu_model",
+		"ALTER TABLE computers DROP COLUMN architecture",
+		"ALTER TABLE computers DROP COLUMN kernel",
+		"ALTER TABLE computers DROP COLUMN os_name",
+		"ALTER TABLE computers DROP COLUMN hostname",
 		"DROP TABLE grant_history",
 		"DROP TABLE hour_usage",
 		"DROP TABLE push_subscriptions",

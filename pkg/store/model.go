@@ -43,7 +43,26 @@ type Child struct {
 type Computer struct {
 	ID   int64
 	Name string
+	// System is what the client reported about the machine, empty until it does.
+	System SystemInfo
+	// LastPoll is when the client last polled; zero until the first poll.
+	LastPoll time.Time
 }
+
+// SystemInfo is what a computer's client says about the machine. The store keeps it as given:
+// limiting what a client may send is up to the caller.
+type SystemInfo struct {
+	Hostname, OSName, Kernel, Architecture, CPUModel string
+	CPUCores                                         int
+	MemoryBytes                                      int64
+	// BootTime is in unix seconds, 0 if unknown.
+	BootTime      int64
+	ClientVersion string
+}
+
+// Reported is whether a client has sent system information: every such client sends its version,
+// so an empty one means none has (an older client, or no poll yet).
+func (s SystemInfo) Reported() bool { return s.ClientVersion != "" }
 
 // Login is a child's account (uid) on a computer.
 type Login struct {
@@ -146,15 +165,57 @@ func (tx *Tx) AddComputer(name string) (Computer, string, error) {
 	return Computer{ID: id, Name: name}, token, err
 }
 
+const computerColumns = `id, name, hostname, os_name, kernel, architecture, cpu_model, cpu_cores,
+	memory_bytes, boot_time, client_version, last_poll`
+
+func scanComputer(row interface{ Scan(...any) error }) (Computer, error) {
+	var c Computer
+	var lastPoll sql.NullInt64
+	err := row.Scan(&c.ID, &c.Name, &c.System.Hostname, &c.System.OSName, &c.System.Kernel, &c.System.Architecture,
+		&c.System.CPUModel, &c.System.CPUCores, &c.System.MemoryBytes, &c.System.BootTime, &c.System.ClientVersion, &lastPoll)
+	if lastPoll.Valid {
+		c.LastPoll = time.Unix(lastPoll.Int64, 0)
+	}
+	return c, err
+}
+
 // ComputerByToken finds the computer a token belongs to, or ErrNotFound.
 func (tx *Tx) ComputerByToken(token string) (Computer, error) {
-	var computer Computer
-	err := tx.tx.QueryRowContext(tx.ctx,
-		"SELECT id, name FROM computers WHERE token_hash = ?", hashToken(token)).Scan(&computer.ID, &computer.Name)
+	computer, err := scanComputer(tx.tx.QueryRowContext(tx.ctx,
+		"SELECT "+computerColumns+" FROM computers WHERE token_hash = ?", hashToken(token)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Computer{}, ErrNotFound
 	}
 	return computer, err
+}
+
+// ComputerByID returns the computer with that id, or ErrNotFound.
+func (tx *Tx) ComputerByID(id int64) (Computer, error) {
+	computer, err := scanComputer(tx.tx.QueryRowContext(tx.ctx,
+		"SELECT "+computerColumns+" FROM computers WHERE id = ?", id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Computer{}, ErrNotFound
+	}
+	return computer, err
+}
+
+// RecordPoll notes that the computer polled, and stores the system information it sent if that
+// differs from what computer (as read before the poll) holds. A nil info, from a client that sends
+// none, leaves the stored one alone.
+func (tx *Tx) RecordPoll(computer Computer, info *SystemInfo, now time.Time) error {
+	if _, err := tx.tx.ExecContext(tx.ctx, "UPDATE computers SET last_poll = ? WHERE id = ?", now.Unix(), computer.ID); err != nil {
+		return err
+	}
+	if info == nil || *info == computer.System {
+		return nil
+	}
+	_, err := tx.tx.ExecContext(tx.ctx, `
+		UPDATE computers SET hostname = ?, os_name = ?, kernel = ?, architecture = ?, cpu_model = ?,
+			cpu_cores = ?, memory_bytes = ?, boot_time = ?, client_version = ?
+		WHERE id = ?`,
+		info.Hostname, info.OSName, info.Kernel, info.Architecture, info.CPUModel,
+		info.CPUCores, info.MemoryBytes, info.BootTime, info.ClientVersion, computer.ID)
+	return err
 }
 
 // LinkLogin links a uid on a computer to a child, by names. A nil ownBudget means the login
@@ -240,15 +301,15 @@ func scanChild(row interface{ Scan(...any) error }) (Child, error) {
 
 // Computers lists all computers by name.
 func (tx *Tx) Computers() ([]Computer, error) {
-	rows, err := tx.tx.QueryContext(tx.ctx, "SELECT id, name FROM computers ORDER BY name")
+	rows, err := tx.tx.QueryContext(tx.ctx, "SELECT "+computerColumns+" FROM computers ORDER BY name")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var computers []Computer
 	for rows.Next() {
-		var computer Computer
-		if err := rows.Scan(&computer.ID, &computer.Name); err != nil {
+		computer, err := scanComputer(rows)
+		if err != nil {
 			return nil, err
 		}
 		computers = append(computers, computer)

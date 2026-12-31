@@ -52,6 +52,9 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 		} else if err != nil {
 			return err
 		}
+		if err := tx.RecordPoll(computer, systemInfoFromPoll(req.Msg.SystemInfo, now), now); err != nil {
+			return err
+		}
 		logins, err := tx.LoginsOfComputer(computer.ID)
 		if err != nil {
 			return err

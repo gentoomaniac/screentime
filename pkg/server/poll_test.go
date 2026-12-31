@@ -88,7 +88,11 @@ func (e *env) updateAnna(change func(*store.Child)) {
 }
 
 func (e *env) call(computer string, logins ...*screentimev1.LoginReport) (*screentimev1.PollResponse, error) {
-	request := connect.NewRequest(&screentimev1.PollRequest{Logins: logins})
+	return e.callWithInfo(computer, nil, logins...)
+}
+
+func (e *env) callWithInfo(computer string, info *screentimev1.SystemInfo, logins ...*screentimev1.LoginReport) (*screentimev1.PollResponse, error) {
+	request := connect.NewRequest(&screentimev1.PollRequest{Logins: logins, SystemInfo: info})
 	if token, ok := e.tokens[computer]; ok {
 		request.Header().Set("Authorization", "Bearer "+token)
 	}
