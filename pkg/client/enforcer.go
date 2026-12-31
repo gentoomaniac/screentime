@@ -321,9 +321,6 @@ func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session, out
 			continue
 		}
 		first := out == nil || !out.locked[s.ID]
-		if out != nil {
-			out.locked[s.ID] = true
-		}
 		event := log.Info()
 		if !first {
 			event = log.Debug()
@@ -337,6 +334,11 @@ func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session, out
 				continue
 			}
 		}
+		// Only what was done counts as the period's first lock: a failed one is tried, and recorded,
+		// again.
+		if out != nil {
+			out.locked[s.ID] = true
+		}
 		if first {
 			e.record(uid, EventLock, why)
 		}
@@ -349,9 +351,6 @@ func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session, out
 func (e *Enforcer) terminate(ctx context.Context, uid uint32, sessions []Session, out *outOfTime, why string) {
 	for _, s := range sessions {
 		first := out == nil || !out.terminated[s.ID]
-		if out != nil {
-			out.terminated[s.ID] = true
-		}
 		if e.testMode {
 			if !first {
 				continue
@@ -363,6 +362,9 @@ func (e *Enforcer) terminate(ctx context.Context, uid uint32, sessions []Session
 				log.Error().Err(err).Uint32("uid", uid).Msg("logging out session failed")
 				continue
 			}
+		}
+		if out != nil {
+			out.terminated[s.ID] = true
 		}
 		if first {
 			e.record(uid, EventLogout, why)

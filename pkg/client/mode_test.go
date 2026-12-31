@@ -152,6 +152,13 @@ func TestEnforcerDoesNothingInTestMode(t *testing.T) {
 	e.source.set(plasma, sshPty)
 
 	e.elapse(20 * time.Minute) // far past the grace period: nothing is locked, ended or said
+	e.wantEvents(
+		Event{UID: 1000, Kind: EventLock, Simulated: true, Text: "time used up"},
+		Event{UID: 1000, Kind: EventTerminal, Simulated: true, Text: overNotice},
+		Event{UID: 1000, Kind: EventNotify, Simulated: true, Text: overNotice},
+		Event{UID: 1000, Kind: EventLogout, Simulated: true, Text: "grace period over, time used up"},
+		Event{UID: 1000, Kind: EventLogout, Simulated: true, Text: "grace period over, time used up"},
+	)
 	e.wantCalls()
 }
 
@@ -161,6 +168,7 @@ func TestEnforcerDoesNotWarnInTestMode(t *testing.T) {
 	e.setLeft(10)
 
 	e.tick()
+	e.wantEvents(Event{UID: 1000, Kind: EventNotify, Simulated: true, Text: "10 minutes of screen time left"})
 	e.wantCalls()
 }
 
@@ -173,6 +181,11 @@ func TestEnforcerIgnoresTheParentsCommandsInTestMode(t *testing.T) {
 	}
 
 	e.tick()
+	e.wantEvents(
+		Event{UID: 1000, Kind: EventLock, Simulated: true, Text: "Lock now from the parents"},
+		Event{UID: 1000, Kind: EventLogout, Simulated: true, Text: "Log out now from the parents"},
+		Event{UID: 1000, Kind: EventLogout, Simulated: true, Text: "Log out now from the parents"},
+	)
 	e.wantCalls()
 }
 
@@ -183,6 +196,7 @@ func TestEnforcerMarksAnOutcomeToldInTestMode(t *testing.T) {
 	e.user(1000).Request = &request
 
 	e.tick() // nothing shown, but marked, or it would be tried on every tick
+	e.wantEvents(Event{UID: 1000, Kind: EventNotify, Simulated: true, Text: "Your request for 1 hour was approved"})
 	e.wantCalls()
 	e.wantNotified("1000 r1")
 }
@@ -193,22 +207,22 @@ func TestEnforcerStartsActingWhenArmed(t *testing.T) {
 	e.setLeft(0)
 	e.source.set(plasma)
 	e.tick()
-	e.wantCalls()
 	e.wantEvents(
 		Event{UID: 1000, Kind: EventLock, Simulated: true, Text: "time used up"},
 		Event{UID: 1000, Kind: EventNotify, Simulated: true, Text: overNotice},
 	)
+	e.wantCalls()
 
 	e.state.state.Mode = ModeArmed
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
 	e.wantEvents(
 		Event{UID: 1000, Kind: EventLock, Text: "time used up"},
 		Event{UID: 1000, Kind: EventNotify, Text: overNotice},
 	)
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
 }
 
-func TestLoginCheckAllowsInTestModeAndSaysWhatItWouldDeny(t *testing.T) {
+func TestLoginCheckOverTheSocketAllowsInTestMode(t *testing.T) {
 	state := statusState(map[string]int64{day: usedUpSeconds})
 	state.Mode = ModeTest
 	c := newCheckTest(t, nil)

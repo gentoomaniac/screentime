@@ -122,10 +122,8 @@ func newEnforcerTest(t *testing.T, expectLogs ...string) *enforcerTest {
 		if len(e.actions.calls) > 0 {
 			t.Errorf("unexpected actions: %q", e.actions.calls)
 		}
-		for _, event := range e.state.events {
-			if event.Simulated == e.state.state.Enforcing() {
-				t.Errorf("event %+v is simulated=%v in a client enforcing=%v", event, event.Simulated, e.state.state.Enforcing())
-			}
+		if len(e.state.events) > 0 {
+			t.Errorf("unexpected events: %+v", e.state.events)
 		}
 		if len(e.state.notified) > 0 {
 			t.Errorf("unexpected requests marked as told: %q", e.state.notified)
@@ -176,6 +174,42 @@ func (e *enforcerTest) wantCalls(want ...string) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		e.t.Errorf("actions differ (-want +got):\n%s", diff)
 	}
+	e.wantEventsExplainedBy(got)
+}
+
+// skipCalls forgets the actions so far, which the test has no use for, but still holds the events
+// to them.
+func (e *enforcerTest) skipCalls() {
+	e.t.Helper()
+	e.wantEventsExplainedBy(e.actions.calls)
+	e.actions.calls = nil
+}
+
+// wantEventsExplainedBy takes the real events recorded since the last check and fails for one that
+// no action explains: each needs an action of its kind in the same batch. Fewer events than
+// actions is fine, as a lock or a log out is recorded once however often it is tried again.
+// Simulated events are left for wantEvents, which says exactly what they are.
+func (e *enforcerTest) wantEventsExplainedBy(calls []string) {
+	e.t.Helper()
+	budget := map[EventKind]int{}
+	for _, call := range calls {
+		for prefix, kind := range map[string]EventKind{"lock ": EventLock, "terminate ": EventLogout, "notify ": EventNotify, "tty ": EventTerminal} {
+			if strings.HasPrefix(call, prefix) {
+				budget[kind]++
+			}
+		}
+	}
+	var simulated []Event
+	for _, event := range e.state.events {
+		if event.Simulated {
+			simulated = append(simulated, event)
+			continue
+		}
+		if budget[event.Kind]--; budget[event.Kind] < 0 {
+			e.t.Errorf("event %+v has no action of its kind in %q", event, calls)
+		}
+	}
+	e.state.events = simulated
 }
 
 func locked(s Session) Session {
@@ -323,7 +357,7 @@ func TestEnforcerLogsOutWhenStillOutOfTimeAfterTheGracePeriod(t *testing.T) {
 	e.setLeft(0)
 	e.source.set(plasma, sshPty)
 	e.tick()
-	e.actions.calls = nil
+	e.skipCalls()
 	e.source.set(locked(plasma), sshPty)
 
 	e.elapse(10*time.Minute - testTick)
@@ -347,7 +381,7 @@ func TestEnforcerLocksAgainWhatWasUnlockedDuringTheGracePeriod(t *testing.T) {
 	e.setLeft(0)
 	e.source.set(plasma)
 	e.tick()
-	e.actions.calls = nil
+	e.skipCalls()
 
 	e.source.set(plasma) // unlocked again
 	e.elapse(testTick)
@@ -359,7 +393,7 @@ func TestEnforcerDoesNothingMoreWhenTimeComesBackInTheGracePeriod(t *testing.T) 
 	e.setLeft(0)
 	e.source.set(plasma)
 	e.tick()
-	e.actions.calls = nil
+	e.skipCalls()
 	e.source.set(locked(plasma))
 	e.elapse(5 * time.Minute)
 
@@ -473,7 +507,7 @@ func TestEnforcerLogsOutAtOnceWhoeverLogsInAfterTheGracePeriod(t *testing.T) {
 	e.source.set(plasma)
 	e.tick()
 	e.elapse(10 * time.Minute)
-	e.actions.calls = nil
+	e.skipCalls()
 
 	e.source.set() // logged out
 	e.elapse(time.Minute)
@@ -489,7 +523,7 @@ func TestEnforcerContinuesTheGracePeriodAcrossLogins(t *testing.T) {
 	e.setLeft(0)
 	e.source.set(plasma)
 	e.tick()
-	e.actions.calls = nil
+	e.skipCalls()
 	e.source.set()
 	e.elapse(5 * time.Minute)
 
@@ -670,7 +704,7 @@ func TestEnforcerLogsTheFirstLockOfAnOutOfTimePeriodAtInfoAndRepeatsAtDebug(t *t
 	e.setLeft(0)
 	e.source.set(plasma) // stays unlocked, as with a desktop that sets no LockedHint
 	e.elapse(3 * testTick)
-	e.actions.calls = nil
+	e.skipCalls()
 	if diff := cmp.Diff([]string{"info", "debug", "debug"}, *levels); diff != "" {
 		t.Errorf("log levels of the locks differ (-want +got):\n%s", diff)
 	}
@@ -681,7 +715,7 @@ func TestEnforcerLogsTheFirstLockOfAnOutOfTimePeriodAtInfoAndRepeatsAtDebug(t *t
 	e.setLeft(0)
 	*levels = nil
 	e.tick()
-	e.actions.calls = nil
+	e.skipCalls()
 	if diff := cmp.Diff([]string{"info"}, *levels); diff != "" {
 		t.Errorf("log levels of the lock in the new period differ (-want +got):\n%s", diff)
 	}

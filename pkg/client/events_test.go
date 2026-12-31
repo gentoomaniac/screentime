@@ -1,13 +1,18 @@
 package client
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -156,20 +161,20 @@ func TestEnforcerRecordsWhatItDoes(t *testing.T) {
 	e.source.set(plasma, sshPty)
 
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice, "tty /dev/pts/3: screentime: "+overNotice)
 	e.wantEvents(
 		Event{UID: 1000, Kind: EventLock, Text: "time used up"},
 		Event{UID: 1000, Kind: EventTerminal, Text: overNotice},
 		Event{UID: 1000, Kind: EventNotify, Text: overNotice},
 	)
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice, "tty /dev/pts/3: screentime: "+overNotice)
 
 	e.source.set(locked(plasma), sshPty)
 	e.elapse(10 * time.Minute)
-	e.wantCalls("terminate 1", "terminate 2")
 	e.wantEvents(
 		Event{UID: 1000, Kind: EventLogout, Text: "grace period over, time used up"},
 		Event{UID: 1000, Kind: EventLogout, Text: "grace period over, time used up"},
 	)
+	e.wantCalls("terminate 1", "terminate 2")
 }
 
 func TestEnforcerRecordsEachSimulatedActionOnceInTestMode(t *testing.T) {
@@ -208,10 +213,10 @@ func TestEnforcerRecordsTheParentsCommands(t *testing.T) {
 			e.commands = []PendingCommand{{UID: 1000, Command: tc.command}}
 
 			e.tick()
+			e.wantEvents(tc.want)
 			if !tc.testMode {
 				e.wantCalls(map[screentimev1.Command]string{screentimev1.Command_COMMAND_LOCK_NOW: "lock 1", screentimev1.Command_COMMAND_LOG_OUT_NOW: "terminate 1"}[tc.command])
 			}
-			e.wantEvents(tc.want)
 		})
 	}
 }
@@ -223,8 +228,85 @@ func TestEnforcerRecordsOnlyWhatSucceeded(t *testing.T) {
 	e.source.set(plasma)
 
 	e.tick()
-	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
 	e.wantEvents(Event{UID: 1000, Kind: EventLock, Text: "time used up"})
+	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
+}
+
+// failingLocks fails the first lock, like a logind that is not ready yet.
+type failingLocks struct {
+	*fakeActions
+	failures int
+}
+
+func (f *failingLocks) LockSession(ctx context.Context, id string) error {
+	if f.failures > 0 {
+		f.failures--
+		return errBoom
+	}
+	return f.fakeActions.LockSession(ctx, id)
+}
+
+func TestEnforcerRecordsTheLockThatSucceedsAfterAFailedOne(t *testing.T) {
+	e := newEnforcerTest(t, "locking session failed")
+	e.enforcer.actions = &failingLocks{fakeActions: e.actions, failures: 1}
+	e.setLeft(0)
+	e.source.set(plasma)
+
+	e.tick() // the lock fails: nothing done, nothing recorded
+	e.wantEvents(Event{UID: 1000, Kind: EventNotify, Text: overNotice})
+	e.wantCalls("notify 1000 critical=true ask=false: " + overNotice)
+	e.tick()
+	e.wantEvents(Event{UID: 1000, Kind: EventLock, Text: "time used up"})
+	e.wantCalls("lock 1")
+	e.tick() // later locks are not recorded again
+	e.wantEvents()
+	e.wantCalls("lock 1")
+}
+
+func TestEnforcerRecordsTheLogoutThatSucceedsAfterAFailedOne(t *testing.T) {
+	e := newEnforcerTest(t, "logging out session failed")
+	e.enforcer.actions = &failingLogouts{fakeActions: e.actions, failures: 1}
+	e.setLeft(0)
+	e.source.set(locked(plasma))
+	e.tick()
+	e.wantEvents(Event{UID: 1000, Kind: EventNotify, Text: overNotice})
+	e.wantCalls("notify 1000 critical=true ask=false: " + overNotice)
+
+	e.elapse(10 * time.Minute) // the attempt that ends the grace period fails
+	e.wantEvents()
+	e.wantCalls()
+	e.tick()
+	e.wantEvents(Event{UID: 1000, Kind: EventLogout, Text: "grace period over, time used up"})
+	e.wantCalls("terminate 1")
+}
+
+type failingLogouts struct {
+	*fakeActions
+	failures int
+}
+
+func (f *failingLogouts) TerminateSession(ctx context.Context, id string) error {
+	if f.failures > 0 {
+		f.failures--
+		return errBoom
+	}
+	return f.fakeActions.TerminateSession(ctx, id)
+}
+
+func TestEnforcerLogsEachSimulatedLogoutOnceInTestMode(t *testing.T) {
+	e := testModeEnforcer(t)
+	var logged bytes.Buffer
+	log.Logger = zerolog.New(&logged) // captureLogs restores the logger when the test ends
+	e.setLeft(0)
+	e.source.set(plasma, sshPty)
+
+	e.elapse(20 * time.Minute)
+	e.skipCalls()
+	e.state.events = nil
+
+	if got := strings.Count(logged.String(), "test mode: would log out session"); got != 2 {
+		t.Errorf("logged %d simulated log outs, want one per session (2)", got)
+	}
 }
 
 func TestCheckServerRecordsRefusedLoginsOncePerMinute(t *testing.T) {
