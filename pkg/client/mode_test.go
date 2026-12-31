@@ -194,10 +194,18 @@ func TestEnforcerStartsActingWhenArmed(t *testing.T) {
 	e.source.set(plasma)
 	e.tick()
 	e.wantCalls()
+	e.wantEvents(
+		Event{UID: 1000, Kind: EventLock, Simulated: true, Text: "time used up"},
+		Event{UID: 1000, Kind: EventNotify, Simulated: true, Text: overNotice},
+	)
 
 	e.state.state.Mode = ModeArmed
 	e.tick()
 	e.wantCalls("lock 1", "notify 1000 critical=true ask=false: "+overNotice)
+	e.wantEvents(
+		Event{UID: 1000, Kind: EventLock, Text: "time used up"},
+		Event{UID: 1000, Kind: EventNotify, Text: overNotice},
+	)
 }
 
 func TestLoginCheckAllowsInTestModeAndSaysWhatItWouldDeny(t *testing.T) {
@@ -218,7 +226,7 @@ func TestLoginCheckFallbackAllowsInTestMode(t *testing.T) {
 	c := newCheckTest(t, &state, unusableSocket)
 
 	got := c.check.Check(t.Context(), "kid")
-	if diff := cmp.Diff(Verdict{Allowed: true, WouldDeny: "budget_used_up"}, got); diff != "" {
+	if diff := cmp.Diff(Verdict{Allowed: true, WouldDeny: "budget_used_up", UID: 1000}, got); diff != "" {
 		t.Errorf("fallback check (-want +got):\n%s", diff)
 	}
 }

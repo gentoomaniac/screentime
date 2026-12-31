@@ -20,6 +20,8 @@ import (
 	"unicode"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/gentoomaniac/screentime/pkg/rules"
 )
 
 // The socket speaks a one-line protocol, see design/client.md and design/applet.md. The login
@@ -82,6 +84,8 @@ type Verdict struct {
 	// WouldDeny is the reason the login would have been denied in armed mode; set only for a
 	// login that test mode allowed.
 	WouldDeny string
+	// UID is the account the verdict is about, if it is a local one.
+	UID uint32
 }
 
 // statusSource is what the check asks: the counter, or a stored State.
@@ -97,6 +101,8 @@ type userSource interface {
 	statusSource
 	Report(uid uint32, now time.Time) (StatusReport, error)
 	SetRequest(uid uint32, request Request)
+	// RecordEvent queues a refused or, in test mode, simulated login for the server's log.
+	RecordEvent(uid uint32, kind EventKind, simulated bool, text string)
 }
 
 // decideLogin denies only a managed user who is not allowed now, and only when enforcing: in test
@@ -121,9 +127,9 @@ func decideLogin(status statusSource, lookup UIDLookup, username string, now tim
 	}
 	if !status.Enforcing() {
 		log.Info().Str("user", username).Str("reason", string(userStatus.Reason)).Msg("login check: test mode, would deny")
-		return Verdict{Allowed: true, WouldDeny: string(userStatus.Reason)}
+		return Verdict{Allowed: true, WouldDeny: string(userStatus.Reason), UID: uid}
 	}
-	return Verdict{Reason: string(userStatus.Reason)}
+	return Verdict{Reason: string(userStatus.Reason), UID: uid}
 }
 
 // validUsername keeps a name to one token, so it can't smuggle a second line into a request.
@@ -161,6 +167,8 @@ type CheckServer struct {
 	// lastRequest is when each uid last queued a request, to keep a child from flooding the parent.
 	mu          sync.Mutex
 	lastRequest map[uint32]time.Time
+	// lastDenied is when each uid's refusal was last recorded as an event.
+	lastDenied map[uint32]time.Time
 	// peerUID tells who is on the other end of a connection; tests replace it.
 	peerUID func(conn net.Conn) (uint32, error)
 	// timeout bounds reading the request, and then writing the answer.
@@ -170,7 +178,7 @@ type CheckServer struct {
 }
 
 func NewCheckServer(source userSource, lookup UIDLookup, now func() time.Time) *CheckServer {
-	return &CheckServer{source: source, lookup: lookup, now: now, newID: newRequestID, lastRequest: map[uint32]time.Time{}, peerUID: socketPeerUID, timeout: defaultCheckTimeout, handlerDeadline: defaultHandlerDeadline}
+	return &CheckServer{source: source, lookup: lookup, now: now, newID: newRequestID, lastRequest: map[uint32]time.Time{}, lastDenied: map[uint32]time.Time{}, peerUID: socketPeerUID, timeout: defaultCheckTimeout, handlerDeadline: defaultHandlerDeadline}
 }
 
 // ListenCheckSocket makes the socket's directory 0755 and the socket 0666, owned by the client.
@@ -334,10 +342,31 @@ func (s *CheckServer) check(peer uint32, username string) string {
 		return "error not allowed"
 	}
 	verdict := decideLogin(s.source, s.lookup, username, s.now())
+	s.recordDenial(verdict)
 	if verdict.Allowed {
 		return "allow"
 	}
 	return "deny " + verdict.Reason
+}
+
+// recordDenial queues a refused login, or one that test mode let through, as an event, at most
+// once per deniedEventInterval for a user: a lock screen asks on every password try.
+func (s *CheckServer) recordDenial(verdict Verdict) {
+	reason := verdict.Reason
+	if verdict.WouldDeny != "" {
+		reason = verdict.WouldDeny
+	}
+	if reason == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	if last, ok := s.lastDenied[verdict.UID]; ok && now.Sub(last) < deniedEventInterval {
+		return
+	}
+	s.lastDenied[verdict.UID] = now
+	s.source.RecordEvent(verdict.UID, EventLoginDenied, verdict.WouldDeny != "", reasonText(rules.Reason(reason)))
 }
 
 // status answers with the JSON line about the caller, or about username if given.

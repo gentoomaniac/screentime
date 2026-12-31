@@ -47,8 +47,14 @@ func startCheckServer(t *testing.T, state State, timeout time.Duration) string {
 type stateSource struct {
 	State
 	requests map[uint32]Request
+	// events are the events the server recorded.
+	events []Event
 	// now is the clock of a server started with startRequestServer; tests move it.
 	now time.Time
+}
+
+func (s *stateSource) RecordEvent(uid uint32, kind EventKind, simulated bool, text string) {
+	s.events = append(s.events, Event{Time: s.now, UID: uid, Kind: kind, Simulated: simulated, Text: text})
 }
 
 func (s *stateSource) SetRequest(uid uint32, request Request) {

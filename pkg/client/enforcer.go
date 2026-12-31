@@ -22,6 +22,8 @@ type StateSource interface {
 	State() State
 	// Enforcing is false in test mode, where nothing is done to the sessions.
 	Enforcing() bool
+	// RecordEvent queues an action for the server's log of what happened.
+	RecordEvent(uid uint32, kind EventKind, simulated bool, text string)
 	MarkRequestNotified(uid uint32, id string)
 }
 
@@ -169,12 +171,12 @@ func (e *Enforcer) carryOut(ctx context.Context, command PendingCommand, byUID m
 	}
 	switch command.Command {
 	case screentimev1.Command_COMMAND_LOCK_NOW:
-		e.lock(ctx, command.UID, byUID[command.UID], nil)
+		e.lock(ctx, command.UID, byUID[command.UID], nil, "Lock now from the parents")
 	case screentimev1.Command_COMMAND_LOG_OUT_NOW:
 		if len(byUID[command.UID]) == 0 {
 			log.Debug().Uint32("uid", command.UID).Msg("log out command, but the user has no session")
 		}
-		e.terminate(ctx, command.UID, byUID[command.UID], nil)
+		e.terminate(ctx, command.UID, byUID[command.UID], nil, "Log out now from the parents")
 		delete(byUID, command.UID)
 	default:
 		log.Warn().Str("command", command.Command.String()).Uint32("uid", command.UID).Msg("ignoring unknown command")
@@ -211,7 +213,7 @@ func (e *Enforcer) enforceUser(ctx context.Context, uid uint32, sessions []Sessi
 		log.Info().Uint32("uid", uid).Str("reason", string(status.Reason)).Msg("out of time")
 	}
 	// Also locks again a session the user unlocked during the grace period.
-	e.lock(ctx, uid, sessions, out)
+	e.lock(ctx, uid, sessions, out, reasonText(status.Reason))
 
 	answer := state.Users[uid].Answer
 	left := time.Duration(answer.GraceMinutes)*time.Minute - (mono - out.since)
@@ -241,7 +243,7 @@ func (e *Enforcer) enforceUser(ctx context.Context, uid uint32, sessions []Sessi
 		e.notify(ctx, uid, staying, Notice{Body: "Screen time is over. The screen stays locked.", Critical: true})
 	}
 	if left <= 0 {
-		e.terminate(ctx, uid, slices.DeleteFunc(slices.Clone(sessions), func(s Session) bool { return !endsAfterGrace(s) }), out)
+		e.terminate(ctx, uid, slices.DeleteFunc(slices.Clone(sessions), func(s Session) bool { return !endsAfterGrace(s) }), out, "grace period over, "+reasonText(status.Reason))
 	}
 }
 
@@ -310,49 +312,60 @@ func windowClosesAt(uid uint32, status UserStatus, state State) (time.Time, bool
 // own, so it is locked and ended with the desktop session.
 func lockable(s Session) bool { return s.Seat != "" && s.Type != "tty" }
 
-// lock locks the lockable sessions that are not locked. With out, the first lock of a session in
-// that out-of-time period is logged at info and repeats at debug; a command has no period and
-// is always logged at info.
-func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session, out *outOfTime) {
+// lock locks the lockable sessions that are not locked, and records why for the parents. With
+// out, the first lock of a session in that out-of-time period is logged at info and recorded;
+// repeats are logged at debug only. A command has no period and is always logged and recorded.
+func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session, out *outOfTime, why string) {
 	for _, s := range sessions {
 		if !lockable(s) || s.LockedHint {
 			continue
 		}
-		event := log.Info()
+		first := out == nil || !out.locked[s.ID]
 		if out != nil {
-			if out.locked[s.ID] {
-				event = log.Debug()
-			}
 			out.locked[s.ID] = true
+		}
+		event := log.Info()
+		if !first {
+			event = log.Debug()
 		}
 		if e.testMode {
 			event.Uint32("uid", uid).Str("session", s.ID).Msg("test mode: would lock session")
-			continue
+		} else {
+			event.Uint32("uid", uid).Str("session", s.ID).Msg("locking session")
+			if err := e.actions.LockSession(ctx, s.ID); err != nil {
+				log.Error().Err(err).Uint32("uid", uid).Msg("locking session failed")
+				continue
+			}
 		}
-		event.Uint32("uid", uid).Str("session", s.ID).Msg("locking session")
-		if err := e.actions.LockSession(ctx, s.ID); err != nil {
-			log.Error().Err(err).Uint32("uid", uid).Msg("locking session failed")
+		if first {
+			e.record(uid, EventLock, why)
 		}
 	}
 }
 
-// terminate logs the sessions out. With out, a session that was already logged out in that
-// out-of-time period is skipped in test mode, where it is still there on the next tick.
-func (e *Enforcer) terminate(ctx context.Context, uid uint32, sessions []Session, out *outOfTime) {
+// terminate logs the sessions out and records why. With out, a session is recorded once per
+// out-of-time period, and in test mode, where it is still there on the next tick, also logged
+// once. An armed client tries again until the session is gone.
+func (e *Enforcer) terminate(ctx context.Context, uid uint32, sessions []Session, out *outOfTime, why string) {
 	for _, s := range sessions {
+		first := out == nil || !out.terminated[s.ID]
+		if out != nil {
+			out.terminated[s.ID] = true
+		}
 		if e.testMode {
-			if out != nil {
-				if out.terminated[s.ID] {
-					continue
-				}
-				out.terminated[s.ID] = true
+			if !first {
+				continue
 			}
 			log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("test mode: would log out session")
-			continue
+		} else {
+			log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("logging out session")
+			if err := e.actions.TerminateSession(ctx, s.ID); err != nil {
+				log.Error().Err(err).Uint32("uid", uid).Msg("logging out session failed")
+				continue
+			}
 		}
-		log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("logging out session")
-		if err := e.actions.TerminateSession(ctx, s.ID); err != nil {
-			log.Error().Err(err).Uint32("uid", uid).Msg("logging out session failed")
+		if first {
+			e.record(uid, EventLogout, why)
 		}
 	}
 }
@@ -369,23 +382,30 @@ func (e *Enforcer) notify(ctx context.Context, uid uint32, sessions []Session, n
 		case s.TTY != "":
 			if e.testMode {
 				log.Info().Uint32("uid", uid).Str("session", s.ID).Str("message", notice.Body).Msg("test mode: would write terminal message")
+			} else if err := e.actions.WriteTTY(s.TTY, "\r\nscreentime: "+notice.Body+"\r\n"); err != nil {
+				log.Warn().Err(err).Uint32("uid", uid).Str("session", s.ID).Msg("terminal message failed")
 				continue
 			}
-			if err := e.actions.WriteTTY(s.TTY, "\r\nscreentime: "+notice.Body+"\r\n"); err != nil {
-				log.Warn().Err(err).Uint32("uid", uid).Str("session", s.ID).Msg("terminal message failed")
-			}
+			e.record(uid, EventTerminal, notice.Body)
 		}
 	}
 	if desktop {
 		if e.testMode {
 			log.Info().Uint32("uid", uid).Str("message", notice.Body).Msg("test mode: would show desktop notification")
-			return
+		} else {
+			notice.Title = noticeTitle
+			if err := e.actions.NotifyDesktop(ctx, uid, notice); err != nil {
+				log.Warn().Err(err).Uint32("uid", uid).Msg("desktop notification failed")
+				return
+			}
 		}
-		notice.Title = noticeTitle
-		if err := e.actions.NotifyDesktop(ctx, uid, notice); err != nil {
-			log.Warn().Err(err).Uint32("uid", uid).Msg("desktop notification failed")
-		}
+		e.record(uid, EventNotify, notice.Body)
 	}
+}
+
+// record queues an action for the server: a real one in armed mode, a simulated one in test mode.
+func (e *Enforcer) record(uid uint32, kind EventKind, text string) {
+	e.state.RecordEvent(uid, kind, e.testMode, text)
 }
 
 func isGraphical(s Session) bool {

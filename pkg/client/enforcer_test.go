@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
@@ -50,11 +51,17 @@ type fakeStateSource struct {
 	state State
 	// notified are the requests the enforcer said it told the user about, as "uid id".
 	notified []string
+	// events are the events the enforcer recorded and the test has not yet checked.
+	events []Event
 }
 
 func (f *fakeStateSource) State() State { return f.state }
 
 func (f *fakeStateSource) Enforcing() bool { return f.state.Enforcing() }
+
+func (f *fakeStateSource) RecordEvent(uid uint32, kind EventKind, simulated bool, text string) {
+	f.events = append(f.events, Event{UID: uid, Kind: kind, Simulated: simulated, Text: text})
+}
 
 func (f *fakeStateSource) MarkRequestNotified(uid uint32, id string) {
 	f.notified = append(f.notified, fmt.Sprintf("%d %s", uid, id))
@@ -115,6 +122,11 @@ func newEnforcerTest(t *testing.T, expectLogs ...string) *enforcerTest {
 		if len(e.actions.calls) > 0 {
 			t.Errorf("unexpected actions: %q", e.actions.calls)
 		}
+		for _, event := range e.state.events {
+			if event.Simulated == e.state.state.Enforcing() {
+				t.Errorf("event %+v is simulated=%v in a client enforcing=%v", event, event.Simulated, e.state.state.Enforcing())
+			}
+		}
 		if len(e.state.notified) > 0 {
 			t.Errorf("unexpected requests marked as told: %q", e.state.notified)
 		}
@@ -131,6 +143,17 @@ func (e *enforcerTest) takeCommands() []PendingCommand {
 func (e *enforcerTest) user(uid uint32) *UserState { return e.state.state.Users[uid] }
 
 func (e *enforcerTest) setLeft(minutes int) { e.user(1000).Answer.MinutesLeft = minutes }
+
+// wantEvents checks the events recorded since the last check, in order; the time and the number
+// are the state's to give, so they are not compared.
+func (e *enforcerTest) wantEvents(want ...Event) {
+	e.t.Helper()
+	got := e.state.events
+	e.state.events = nil
+	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
+		e.t.Errorf("events differ (-want +got):\n%s", diff)
+	}
+}
 
 // tick is one pass of the enforcer.
 func (e *enforcerTest) tick() { e.enforcer.enforce(context.Background()) }

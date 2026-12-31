@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -72,7 +73,7 @@ func NewCounter(source SessionSource, clock Clock, state State, tick time.Durati
 func (c *Counter) State() State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	copied := State{Version: c.state.Version, Mode: c.state.Mode, Users: make(map[uint32]*UserState, len(c.state.Users))}
+	copied := State{Version: c.state.Version, Mode: c.state.Mode, Events: slices.Clone(c.state.Events), LastEventSeq: c.state.LastEventSeq, Users: make(map[uint32]*UserState, len(c.state.Users))}
 	for uid, user := range c.state.Users {
 		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), OvertimeSeconds: maps.Clone(user.OvertimeSeconds), HourSeconds: maps.Clone(user.HourSeconds), Answer: user.Answer, Request: user.Request}
 	}
@@ -108,6 +109,20 @@ func (c *Counter) SetModeIfUnset(mode Mode) {
 	if c.state.Mode == "" {
 		c.state.Mode = mode
 	}
+}
+
+// RecordEvent queues something the client did, or in test mode only simulated, for the server.
+func (c *Counter) RecordEvent(uid uint32, kind EventKind, simulated bool, text string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.addEvent(Event{Time: c.clock.Wall(), UID: uid, Kind: kind, Simulated: simulated, Text: text})
+}
+
+// AckEvents drops the events up to seq, which the server has stored.
+func (c *Counter) AckEvents(seq uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.ackEvents(seq)
 }
 
 // SetAnswer stores the server's answer for uid, with the time zone it was given in.

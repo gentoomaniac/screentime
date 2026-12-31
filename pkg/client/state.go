@@ -79,6 +79,10 @@ type State struct {
 	// a fresh install enforces nothing until the parents arm it. ReadState gives a file from
 	// before test mode the mode it was enforcing in.
 	Mode Mode `json:"mode,omitempty"`
+	// Events wait here until the server has stored them, oldest first.
+	Events []Event `json:"events,omitempty"`
+	// LastEventSeq is the seq of the newest event made; the next one is one more.
+	LastEventSeq uint64 `json:"last_event_seq,omitempty"`
 }
 
 // Enforcing tells whether the client really locks, logs out, notifies and refuses logins.

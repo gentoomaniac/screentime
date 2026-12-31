@@ -109,6 +109,9 @@ func (p *Poller) poll(ctx context.Context) error {
 	if p.counter.Enforcing() {
 		request.AppliedMode = screentimev1.EnforcementMode_ENFORCEMENT_MODE_ARMED
 	}
+	for _, event := range state.Events {
+		request.Events = append(request.Events, event.toProto())
+	}
 	for _, uid := range slices.Sorted(maps.Keys(state.Users)) {
 		user := state.Users[uid]
 		open := user.Request
@@ -155,7 +158,7 @@ func (p *Poller) poll(ctx context.Context) error {
 	return nil
 }
 
-// store takes the mode from the response, then keeps the answer of each user in it that is valid, and marks the users it lacks
+// store takes the mode and the acknowledged events from the response, then keeps the answer of each user in it that is valid, and marks the users it lacks
 // unmanaged. An answer that doesn't validate leaves the old one in force.
 func (p *Poller) store(before State, response *screentimev1.PollResponse) {
 	switch response.Mode {
@@ -167,6 +170,7 @@ func (p *Poller) store(before State, response *screentimev1.PollResponse) {
 		// A server older than test mode: its computers have always enforced.
 		p.counter.SetModeIfUnset(ModeArmed)
 	}
+	p.counter.AckEvents(response.AckedEventSeq)
 	if _, err := time.LoadLocation(response.TimeZone); err != nil {
 		log.Error().Err(err).Str("time_zone", response.TimeZone).Msg("answer has an unknown time zone, ignoring it")
 		return

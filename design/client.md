@@ -191,6 +191,28 @@ The parents set the mode per computer on its page; the protocol side is in
   file like everything else; it allows and logs "would deny". `--dry-run` does not reach it, being
   a flag of the running service.
 
+## Action events
+
+Decided with the user on 2026-12-31 (T27). Every action of the enforcer and the login check is
+also queued as an event for the server's log ([protocol.md](protocol.md)), in both modes: real in
+armed mode, `simulated` in test mode, so the log stays useful after arming.
+
+- **What is recorded:** a lock (once per session and out-of-time period, not on each re-lock; the
+  parent's Lock now every time), a log out (once per session and period; the grace period's end or
+  the parent's command), each desktop notification and terminal message (its text), and a login
+  the check refused or, in test mode, would have refused (at most one per user and minute, as the
+  lock screen asks on every password try). The text of a lock or log out is the reason ("time used
+  up", "outside the allowed hours", "Lock now from the parents"). An action that failed is logged as
+  an error and not recorded.
+- **The queue:** in the state file (`events`, with `last_event_seq`), numbered by the client,
+  written with the state every 30 s, so a crash loses at most that much of the log. The poller
+  sends all of it in every poll and drops what `acked_event_seq` covers. At 1000 events the
+  oldest 100 are replaced by one `events_dropped` marker (with their seq, counting the events it
+  stands for), so a server that is away for long costs a bounded file. A lost state file starts
+  counting from the server's ack.
+- **Not recorded:** the check without the socket (the `check` process, as the state file's
+  reader, writes nothing; the line goes to the log: "would deny"). That is the client being down.
+
 ## Time requests
 
 Decided with the user on 2026-12-30 (T15), see [applet.md](applet.md) for the socket side.
