@@ -1,0 +1,28 @@
+{{define "content"}}
+<section>
+<h2>System</h2>
+{{with .NotReported}}<p>{{.}}</p>{{end}}
+<table>
+{{range .Facts}}<tr><th scope="row">{{.Label}}</th><td>{{.Value}}</td></tr>
+{{end}}</table>
+<p><a href="/computers">Link logins or remove this computer on the Computers page</a></p>
+</section>
+
+<section>
+<h2>Who used it</h2>
+{{if .Children}}
+<table>
+<thead><tr><th scope="col">Child</th><th scope="col">Today</th><th scope="col">Last 7 days</th><th scope="col">Last 30 days</th></tr></thead>
+{{range .Children}}<tr><th scope="row">{{.Name}}</th><td>{{.Today}} min</td><td>{{.Week}} min</td><td>{{.Month}} min</td></tr>
+{{end}}</table>
+{{range .Children}}
+<h3>{{.Name}}, per day</h3>
+<p>The bars are the use on this computer; the dashed line is {{.Name}}'s shared budget for all computers.</p>
+{{if .StatisticsOff}}<p class="warning">Statistics are off for {{.Name}}, so only the current and the previous budget day are kept.</p>{{end}}
+{{.Graph}}
+{{end}}
+{{else}}
+<p>No logins are linked on this computer, so nobody is counted here.</p>
+{{end}}
+</section>
+{{end}}

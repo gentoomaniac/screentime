@@ -59,7 +59,7 @@ func NewWeb(db *store.Store, location *time.Location, now func() time.Time, fing
 		bcryptSlots:    make(chan struct{}, maxParallelBcrypt),
 		pages:          map[string]*template.Template{},
 	}
-	for _, name := range []string{"login", "setup", "overview", "child", "review", "computers", "computer_added", "settings"} {
+	for _, name := range []string{"login", "setup", "overview", "child", "review", "computers", "computer", "computer_added", "settings"} {
 		w.pages[name] = template.Must(template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return w
@@ -102,6 +102,7 @@ func (w *Web) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /push/{id}", w.authenticated(w.editPushDevice))
 	mux.HandleFunc("POST /push/{id}/remove", w.authenticated(w.removePushDevice))
 	mux.HandleFunc("GET /computers", w.authenticated(w.computers))
+	mux.HandleFunc("GET /computers/{id}", w.authenticated(w.showComputer))
 	mux.HandleFunc("POST /computers", w.authenticated(w.addComputer))
 	mux.HandleFunc("POST /computers/{id}/logins", w.authenticated(w.linkLogin))
 	mux.HandleFunc("POST /computers/{id}/remove", w.authenticated(w.removeComputer))

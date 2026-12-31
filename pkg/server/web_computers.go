@@ -19,9 +19,10 @@ type computersPage struct {
 }
 
 type computerView struct {
-	ID     int64
-	Name   string
-	Logins []computerLoginView
+	ID      int64
+	Name    string
+	Summary string
+	Logins  []computerLoginView
 }
 
 type computerLoginView struct {
@@ -76,7 +77,7 @@ func (w *Web) showComputers(rw http.ResponseWriter, r *http.Request, csrf string
 			return err
 		}
 		for _, computer := range computers {
-			view := computerView{ID: computer.ID, Name: computer.Name}
+			view := computerView{ID: computer.ID, Name: computer.Name, Summary: w.summaryOf(computer)}
 			logins, err := tx.LoginsOfComputer(computer.ID)
 			if err != nil {
 				return err

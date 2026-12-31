@@ -2,13 +2,14 @@
 {{with .Error}}{{template "error-message" .}}{{end}}
 {{range .Computers}}
 <section>
-<div class="card-head"><h2>{{.Name}}</h2><div class="menu-wrap" data-menu data-ui>
+<div class="card-head"><h2><a href="/computers/{{.ID}}">{{.Name}}</a></h2><div class="menu-wrap" data-menu data-ui>
 <button type="button" class="circle transparent" id="menu-button-computer-{{.ID}}" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-computer-{{.ID}}" aria-label="More actions for {{.Name}}">{{template "icon" "more_vert"}}</button>
 <menu class="no-wrap" role="menu" id="menu-computer-{{.ID}}" aria-labelledby="menu-button-computer-{{.ID}}">
 <li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="link-login-{{.ID}}">Link login…</button></li>
 <li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="remove-computer-{{.ID}}">Remove computer…</button></li>
 </menu>
 </div></div>
+<p>{{.Summary}}</p>
 {{if .Logins}}
 <table>
 {{range .Logins}}

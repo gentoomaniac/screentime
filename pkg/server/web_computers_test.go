@@ -189,7 +189,7 @@ func TestComputersPageListsLoginsWithAdminWarning(t *testing.T) {
 
 	page := e.get("/computers").Body.String()
 	for _, want := range []string{
-		"<h2>desktop</h2>", "uid 1000: Anna", "shared budget", "own budget of 30 min a day",
+		`<h2><a href="/computers/1">desktop</a></h2>`, "uid 1000: Anna", "shared budget", "own budget of 30 min a day",
 		"can get around the limits", "last seen Tue 12:00", "last seen never",
 	} {
 		if !strings.Contains(page, want) {
@@ -206,6 +206,7 @@ func TestComputerPagesNeedALogin(t *testing.T) {
 	before := e.dump()
 	for _, req := range []request{
 		{method: http.MethodGet, path: "/computers"},
+		{method: http.MethodGet, path: "/computers/1"},
 		{method: http.MethodPost, path: "/computers", form: url.Values{"name": {"x"}}},
 		{method: http.MethodPost, path: "/computers/1/remove", form: url.Values{}},
 		{method: http.MethodPost, path: "/logins/1/unlink", form: url.Values{}},
