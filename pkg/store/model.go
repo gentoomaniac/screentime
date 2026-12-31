@@ -47,7 +47,23 @@ type Computer struct {
 	System SystemInfo
 	// LastPoll is when the client last polled; zero until the first poll.
 	LastPoll time.Time
+	// Armed is what the parents chose: the client enforces. Otherwise it is in test mode and only
+	// records what it would do.
+	Armed bool
+	// Applied is the mode the client said it applies in its last poll.
+	Applied AppliedMode
 }
+
+// AppliedMode is the mode a client reports it is in.
+type AppliedMode string
+
+const (
+	// AppliedUnknown is a client that does not say: one older than test mode, which always
+	// enforces, or none has polled yet.
+	AppliedUnknown AppliedMode = ""
+	AppliedTest    AppliedMode = "test"
+	AppliedArmed   AppliedMode = "armed"
+)
 
 // SystemInfo is what a computer's client says about the machine. The store keeps it as given:
 // limiting what a client may send is up to the caller.
@@ -156,8 +172,9 @@ func (tx *Tx) AddComputer(name string) (Computer, string, error) {
 	if err != nil {
 		return Computer{}, "", err
 	}
+	// A computer added now starts in test mode; only those from before it stay armed.
 	result, err := tx.tx.ExecContext(tx.ctx,
-		"INSERT INTO computers (name, token_hash) VALUES (?, ?)", name, hashToken(token))
+		"INSERT INTO computers (name, token_hash, armed) VALUES (?, ?, 0)", name, hashToken(token))
 	if err != nil {
 		return Computer{}, "", fmt.Errorf("add computer %q: %w", name, err)
 	}
@@ -166,13 +183,13 @@ func (tx *Tx) AddComputer(name string) (Computer, string, error) {
 }
 
 const computerColumns = `id, name, hostname, os_name, kernel, architecture, cpu_model, cpu_cores,
-	memory_bytes, boot_time, client_version, last_poll`
+	memory_bytes, boot_time, client_version, last_poll, armed, applied_mode`
 
 func scanComputer(row interface{ Scan(...any) error }) (Computer, error) {
 	var c Computer
 	var lastPoll sql.NullInt64
 	err := row.Scan(&c.ID, &c.Name, &c.System.Hostname, &c.System.OSName, &c.System.Kernel, &c.System.Architecture,
-		&c.System.CPUModel, &c.System.CPUCores, &c.System.MemoryBytes, &c.System.BootTime, &c.System.ClientVersion, &lastPoll)
+		&c.System.CPUModel, &c.System.CPUCores, &c.System.MemoryBytes, &c.System.BootTime, &c.System.ClientVersion, &lastPoll, &c.Armed, &c.Applied)
 	if lastPoll.Valid {
 		c.LastPoll = time.Unix(lastPoll.Int64, 0)
 	}
@@ -199,11 +216,11 @@ func (tx *Tx) ComputerByID(id int64) (Computer, error) {
 	return computer, err
 }
 
-// RecordPoll notes that the computer polled, and stores the system information it sent if that
-// differs from what computer (as read before the poll) holds. A nil info, from a client that sends
-// none, leaves the stored one alone.
-func (tx *Tx) RecordPoll(computer Computer, info *SystemInfo, now time.Time) error {
-	if _, err := tx.tx.ExecContext(tx.ctx, "UPDATE computers SET last_poll = ? WHERE id = ?", now.Unix(), computer.ID); err != nil {
+// RecordPoll notes that the computer polled and in which mode it said it is, and stores the system
+// information it sent if that differs from what computer (as read before the poll) holds. A nil
+// info, from a client that sends none, leaves the stored one alone.
+func (tx *Tx) RecordPoll(computer Computer, info *SystemInfo, applied AppliedMode, now time.Time) error {
+	if _, err := tx.tx.ExecContext(tx.ctx, "UPDATE computers SET last_poll = ?, applied_mode = ? WHERE id = ?", now.Unix(), applied, computer.ID); err != nil {
 		return err
 	}
 	if info == nil || *info == computer.System {
@@ -632,6 +649,9 @@ func (tx *Tx) RemoveComputer(computerID int64) error {
 		if err := tx.UnlinkLogin(login.ID); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.tx.ExecContext(tx.ctx, "DELETE FROM computer_events WHERE computer_id = ?", computerID); err != nil {
+		return err
 	}
 	_, err = tx.tx.ExecContext(tx.ctx, "DELETE FROM computers WHERE id = ?", computerID)
 	return err

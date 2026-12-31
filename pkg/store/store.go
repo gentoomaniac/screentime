@@ -129,6 +129,20 @@ var migrations = []string{`
 	ALTER TABLE computers ADD COLUMN boot_time      INTEGER NOT NULL DEFAULT 0; -- unix seconds; 0 if unknown
 	ALTER TABLE computers ADD COLUMN client_version TEXT    NOT NULL DEFAULT ''; -- empty until a client that reports system information polls
 	ALTER TABLE computers ADD COLUMN last_poll      INTEGER; -- unix seconds; NULL until the first poll
+`, `
+	ALTER TABLE computers ADD COLUMN armed        INTEGER NOT NULL DEFAULT 1; -- 0 is test mode; the computers that exist stay armed
+	ALTER TABLE computers ADD COLUMN applied_mode TEXT    NOT NULL DEFAULT ''; -- what the client said in its last poll: 'test', 'armed' or '' (older client)
+	CREATE TABLE computer_events (
+		computer_id INTEGER NOT NULL REFERENCES computers(id),
+		seq         INTEGER NOT NULL, -- the client's number; repeats are told apart by it
+		at          INTEGER NOT NULL, -- unix seconds
+		uid         INTEGER NOT NULL,
+		kind        TEXT    NOT NULL,
+		simulated   INTEGER NOT NULL,
+		text        TEXT    NOT NULL,
+		PRIMARY KEY (computer_id, seq)
+	);
+	CREATE INDEX computer_events_at ON computer_events (at);
 `}
 
 // Store is the database. It uses one connection, so transactions never run in parallel and an

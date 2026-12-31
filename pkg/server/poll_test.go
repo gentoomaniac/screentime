@@ -92,7 +92,11 @@ func (e *env) call(computer string, logins ...*screentimev1.LoginReport) (*scree
 }
 
 func (e *env) callWithInfo(computer string, info *screentimev1.SystemInfo, logins ...*screentimev1.LoginReport) (*screentimev1.PollResponse, error) {
-	request := connect.NewRequest(&screentimev1.PollRequest{Logins: logins, SystemInfo: info})
+	return e.callRequest(computer, &screentimev1.PollRequest{Logins: logins, SystemInfo: info})
+}
+
+func (e *env) callRequest(computer string, poll *screentimev1.PollRequest) (*screentimev1.PollResponse, error) {
+	request := connect.NewRequest(poll)
 	if token, ok := e.tokens[computer]; ok {
 		request.Header().Set("Authorization", "Bearer "+token)
 	}
@@ -112,9 +116,10 @@ func (e *env) poll(computer string, logins ...*screentimev1.LoginReport) *screen
 	return response
 }
 
-// wantResponse is the whole answer for the given logins at the env's current time.
+// wantResponse is the whole answer for the given logins at the env's current time, from a
+// computer in test mode, as every computer the env adds is.
 func (e *env) wantResponse(logins map[uint32]*screentimev1.LoginState) *screentimev1.PollResponse {
-	return &screentimev1.PollResponse{TimeZone: "UTC", ServerTime: timestamppb.New(e.now), Logins: logins}
+	return &screentimev1.PollResponse{TimeZone: "UTC", ServerTime: timestamppb.New(e.now), Logins: logins, Mode: screentimev1.EnforcementMode_ENFORCEMENT_MODE_TEST}
 }
 
 // state is the answer for a default child (120 minutes every day, no windows) with the given

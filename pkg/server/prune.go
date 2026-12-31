@@ -30,13 +30,17 @@ func RunPruner(ctx context.Context, db *store.Store, location *time.Location, no
 }
 
 // PruneHistory deletes the history older than the retention setting, for every child, and all but
-// what the limits need for the children with statistics off. The shortest retention is 90 days,
+// what the limits need for the children with statistics off. The log of the computers' actions
+// goes after 30 days whatever the setting. The shortest retention is 90 days,
 // so the current and previous budget day that enforcement needs, and a running grant (which ends
 // after now), are always newer than its cutoff.
 func PruneHistory(ctx context.Context, db *store.Store, location *time.Location, now time.Time) error {
 	return db.InTx(ctx, func(tx *store.Tx) error {
 		retention, err := tx.Retention()
 		if err != nil {
+			return err
+		}
+		if err := tx.PruneEvents(now.Add(-eventRetention)); err != nil {
 			return err
 		}
 		cutoff, retentionPrunes := retention.Cutoff(now)

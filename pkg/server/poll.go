@@ -52,8 +52,20 @@ func (c *ClientService) Poll(ctx context.Context, req *connect.Request[screentim
 		} else if err != nil {
 			return err
 		}
-		if err := tx.RecordPoll(computer, systemInfoFromPoll(req.Msg.SystemInfo, now), now); err != nil {
+		if err := tx.RecordPoll(computer, systemInfoFromPoll(req.Msg.SystemInfo, now), appliedModesFromProto[req.Msg.AppliedMode], now); err != nil {
 			return err
+		}
+		if err := tx.AddEvents(computer.ID, eventsFromPoll(req.Msg.Events, now)); err != nil {
+			return err
+		}
+		acked, err := tx.LastEventSeq(computer.ID)
+		if err != nil {
+			return err
+		}
+		response.AckedEventSeq = uint64(acked)
+		response.Mode = screentimev1.EnforcementMode_ENFORCEMENT_MODE_TEST
+		if computer.Armed {
+			response.Mode = screentimev1.EnforcementMode_ENFORCEMENT_MODE_ARMED
 		}
 		logins, err := tx.LoginsOfComputer(computer.ID)
 		if err != nil {

@@ -111,7 +111,20 @@ Stored in SQLite (`pkg/store`, schema migrations in code, version in `PRAGMA use
   memory, boot time, client version; T26, protocol.md) and when it last polled. Poll stores the
   information only when it differs from what is stored, and sets the poll time every time; a
   poll without information keeps the stored one. "Reported" means the client version is set,
-  which every reporting client sends.
+  which every reporting client sends. It also has its **mode** (T27): `armed`, or test mode (the
+  default of a computer added now; the computers that exist when the migration runs stay armed,
+  so an upgrade never stops enforcement), and the mode its client said it applies in its last
+  poll (`applied_mode`: test, armed, or empty for a client that says none, which is one older than
+  test mode and enforces anyway). The answer carries the chosen mode; the page shows the applied
+  one ([web-ui.md](web-ui.md)).
+- **Computer events** (T27): the log of what a computer's client did or, in test mode, would have
+  done, one row per computer and client seq (kind, time, uid, simulated, text). A poll's events
+  are inserted ignoring a seq the computer already has, so a repeat changes nothing, and the answer
+  acknowledges the highest seq stored for the computer. Like system information they are never
+  trusted: text is cleaned and cut like it (`cleanText`), an event with no seq, a seq that does not
+  fit a signed 64-bit number or an unknown kind is dropped, a missing time or one in the future is
+  taken as now, and a poll counts at most 1000 events. They are deleted after 30 days, with the
+  history prune, whatever the retention setting, and with the computer.
 - **Login:** a uid on a computer, linked to a child; optionally an own budget per weekday, in
   which case it doesn't count toward the child's shared budget (windows and reset still come from
   the child). It also holds the admin flag and when the client last reported it.

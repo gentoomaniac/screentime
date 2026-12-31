@@ -50,7 +50,7 @@ func TestOpenMigratesEmptyDatabase(t *testing.T) {
 	}
 	defer s.Close()
 
-	want := []string{"children", "commands", "computers", "extra_minutes", "grant_history", "grants", "hour_usage", "logins", "push_subscriptions", "requests", "settings", "usage"}
+	want := []string{"children", "commands", "computer_events", "computers", "extra_minutes", "grant_history", "grants", "hour_usage", "logins", "push_subscriptions", "requests", "settings", "usage"}
 	if got := tableNames(t, s); !slices.Equal(got, want) {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
@@ -427,6 +427,9 @@ func TestLogoutAfterGraceIsOffForExistingChildrenAndStored(t *testing.T) {
 	// child in it. Columns added since are dropped too, so their migrations can run again: a later
 	// migration has to add its undoing to this list, and the version number below stays at 3.
 	for _, statement := range []string{
+		"DROP TABLE computer_events",
+		"ALTER TABLE computers DROP COLUMN applied_mode",
+		"ALTER TABLE computers DROP COLUMN armed",
 		"ALTER TABLE computers DROP COLUMN last_poll",
 		"ALTER TABLE computers DROP COLUMN client_version",
 		"ALTER TABLE computers DROP COLUMN boot_time",
