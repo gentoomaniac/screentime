@@ -18,7 +18,7 @@
 {{range .Children}}
 <article class="child-card" aria-labelledby="child-{{.ID}}">
 <header class="card-head"><h2 id="child-{{.ID}}"><a href="/children/{{.ID}}">{{.Name}}</a></h2>{{template "child-menu" .Grant}}</header>
-<a class="child-time" href="/children/{{.ID}}" aria-label="{{.Name}}'s profile">{{template "child-time" .}}</a>
+<a class="child-time" href="/children/{{.ID}}" tabindex="-1" aria-hidden="true">{{template "child-time" .}}</a>
 {{template "child-lines" .}}
 <div class="child-actions">
 {{template "child-actions" .Grant}}

@@ -29,15 +29,17 @@ func TestOverviewHasTheOverflowMenuWithoutEditRules(t *testing.T) {
 	wantDialog(t, page, "logout-1", "/children/1/command", `name="command" value="logout"`)
 }
 
-func TestOverviewCardLinksTheRingAndNameToTheProfileAlone(t *testing.T) {
+// The name is the link keyboard and screen reader users get; the ring only widens the target for
+// mouse and touch, so its visible "N min left" is not overridden by a label.
+func TestOverviewCardLinksTheRingAsAPointerOnlyDuplicateOfTheName(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
 
 	page := e.get("/").Body.String()
 
 	link := between(t, page, `<a class="child-time"`, "</a>")
-	if !strings.HasPrefix(link, ` href="/children/1" aria-label="Anna's profile">`) {
-		t.Errorf("the ring is not a link named after the profile:\n%s", link)
+	if !strings.HasPrefix(link, ` href="/children/1" tabindex="-1" aria-hidden="true">`) {
+		t.Errorf("the ring is not a pointer-only link to the profile:\n%s", link)
 	}
 	for _, nested := range []string{"<a ", "<button", "<form", "<input"} {
 		if strings.Contains(link, nested) {
