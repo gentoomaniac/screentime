@@ -73,7 +73,7 @@ func TestPollOfAnOlderClientKeepsTheStoredInfoAndNotesThePoll(t *testing.T) {
 
 func TestPollDoesNotBelieveWhatAClientClaimsAboutItsComputer(t *testing.T) {
 	e := newEnv(t)
-	tooLong := strings.Repeat("é", 150) // 300 bytes
+	tooLong := "a" + strings.Repeat("é", 150) // 301 bytes; byte 200 is the middle of an "é"
 	e.pollWithInfo("desktop", &screentimev1.SystemInfo{
 		Hostname:      tooLong,
 		OsName:        "Evil\x00\nLinux",
@@ -86,8 +86,8 @@ func TestPollDoesNotBelieveWhatAClientClaimsAboutItsComputer(t *testing.T) {
 
 	got := e.computer("desktop").System
 
-	if len(got.Hostname) != 200 || !utf8.ValidString(got.Hostname) {
-		t.Errorf("hostname is %d bytes, valid %v; want 200 bytes cut at a character", len(got.Hostname), utf8.ValidString(got.Hostname))
+	if len(got.Hostname) != 199 || !utf8.ValidString(got.Hostname) {
+		t.Errorf("hostname is %d bytes, valid %v; want 199 bytes, cut before the split character", len(got.Hostname), utf8.ValidString(got.Hostname))
 	}
 	if got.OSName != "EvilLinux" {
 		t.Errorf("os name %q, want %q", got.OSName, "EvilLinux")
@@ -97,5 +97,17 @@ func TestPollDoesNotBelieveWhatAClientClaimsAboutItsComputer(t *testing.T) {
 	}
 	if got.Kernel != "6.18" {
 		t.Errorf("a sane value was changed to %q", got.Kernel)
+	}
+}
+
+func TestABootTimeBefore2000IsNotBelieved(t *testing.T) {
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	for _, boot := range []int64{-1, 1, minBootTime - 1} {
+		if got := systemInfoFromPoll(&screentimev1.SystemInfo{BootTime: boot}, now).BootTime; got != 0 {
+			t.Errorf("boot time %d kept as %d, want 0", boot, got)
+		}
+	}
+	if got := systemInfoFromPoll(&screentimev1.SystemInfo{BootTime: minBootTime}, now).BootTime; got != minBootTime {
+		t.Errorf("boot time 2000-01-01 became %d, want it kept", got)
 	}
 }
