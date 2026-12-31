@@ -32,6 +32,7 @@ Work in progress: the design is in [design/](design/overview.md).
 ## Installing
 
 See [docs/install.md](docs/install.md); the PAM login check is in [docs/pam.md](docs/pam.md).
+For a child's computer, the short version is [docs/client-setup.md](docs/client-setup.md).
 Packages for Arch and Gentoo are in [packaging/](packaging/). The server is also a Docker image,
 `ghcr.io/gentoomaniac/screentime-server`: see [Server as a Docker container](docs/install.md#server-as-a-docker-container).
 

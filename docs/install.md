@@ -1,5 +1,7 @@
 # Installing screentime
 
+Just the steps for a child's computer, PAM included: [client-setup.md](client-setup.md).
+
 The packages ([Arch](../packaging/arch/PKGBUILD), [Gentoo](../packaging/gentoo/app-admin/screentime/))
 install both programs, the systemd units, the `screentime-server` user and the `screentime` group.
 From a plain build, install them by hand: the binaries to `/usr/bin`, `packaging/systemd/*.service`
