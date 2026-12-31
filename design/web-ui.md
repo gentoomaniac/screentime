@@ -94,9 +94,10 @@ Charts keep their non-colour patterns.
    24:00, copy day. **Done (T23):**
    - The tabs are real links: `/children/<id>` (Today, and the push URL `?approve=`),
      `/children/<id>/rules`, `/children/<id>/statistics` (`?range=`). The old `?range=` on Today is
-     sent on to Statistics. (T25 then dropped Today: Statistics is `/children/<id>` with `?range=`,
-     `/children/<id>/statistics` answers 303 to it, and what Today showed is the profile header.) Only Statistics draws the charts and has the on/off setting. A refused
+     sent on to Statistics. Only Statistics draws the charts and has the on/off setting. A refused
      POST shows the tab it came from; a saved one returns there.
+   - T25 then dropped Today: Statistics is `/children/<id>` with `?range=`,
+     `/children/<id>/statistics` answers 303 to it, and what Today showed is the profile header.
    - The rules form posts per day `budget-N`, `allowed-mode-N` (`all` or `selected`), and windows as
      two lists of the same length, `allowed-start-N`/`allowed-end-N` and `denied-start-N`/
      `denied-end-N` (an empty row is skipped; an end of `24:00` is minute 1440). `all` clears the
