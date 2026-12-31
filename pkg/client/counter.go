@@ -45,10 +45,12 @@ type Counter struct {
 	tick   time.Duration
 
 	// mu guards state, which the poller reads and changes while Run counts.
-	mu       sync.Mutex
-	state    State
-	sessions []Session
-	lastMono time.Duration
+	mu    sync.Mutex
+	state State
+	// forceTest keeps the client in test mode whatever the server says (--dry-run).
+	forceTest bool
+	sessions  []Session
+	lastMono  time.Duration
 	// carry is the part of a second not yet added to the state, per uid.
 	carry map[uint32]time.Duration
 }
@@ -70,11 +72,42 @@ func NewCounter(source SessionSource, clock Clock, state State, tick time.Durati
 func (c *Counter) State() State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	copied := State{Version: c.state.Version, Users: make(map[uint32]*UserState, len(c.state.Users))}
+	copied := State{Version: c.state.Version, Mode: c.state.Mode, Users: make(map[uint32]*UserState, len(c.state.Users))}
 	for uid, user := range c.state.Users {
 		copied.Users[uid] = &UserState{Rules: user.Rules, UsedSeconds: maps.Clone(user.UsedSeconds), OvertimeSeconds: maps.Clone(user.OvertimeSeconds), HourSeconds: maps.Clone(user.HourSeconds), Answer: user.Answer, Request: user.Request}
 	}
 	return copied
+}
+
+// ForceTestMode keeps the counter in test mode whatever the server says; the state file still
+// keeps the server's mode.
+func (c *Counter) ForceTestMode() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.forceTest = true
+}
+
+// Enforcing tells whether the client really locks and refuses logins now.
+func (c *Counter) Enforcing() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.forceTest && c.state.Enforcing()
+}
+
+// SetMode stores the mode the server chose.
+func (c *Counter) SetMode(mode Mode) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.Mode = mode
+}
+
+// SetModeIfUnset stores mode only if the server never named one.
+func (c *Counter) SetModeIfUnset(mode Mode) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.state.Mode == "" {
+		c.state.Mode = mode
+	}
 }
 
 // SetAnswer stores the server's answer for uid, with the time zone it was given in.

@@ -54,6 +54,8 @@ type fakeStateSource struct {
 
 func (f *fakeStateSource) State() State { return f.state }
 
+func (f *fakeStateSource) Enforcing() bool { return f.state.Enforcing() }
+
 func (f *fakeStateSource) MarkRequestNotified(uid uint32, id string) {
 	f.notified = append(f.notified, fmt.Sprintf("%d %s", uid, id))
 }
@@ -106,6 +108,7 @@ func newEnforcerTest(t *testing.T, expectLogs ...string) *enforcerTest {
 		state:   &fakeStateSource{state: newState()},
 		actions: &fakeActions{},
 	}
+	e.state.state.Mode = ModeArmed
 	e.state.state.Users[1000] = managed(100)
 	e.enforcer = NewEnforcer(e.source, e.state, e.takeCommands, e.actions, e.clock.clock(), testTick)
 	t.Cleanup(func() {

@@ -79,11 +79,16 @@ type Verdict struct {
 	Allowed bool
 	// Reason says why a login is denied; it is one line.
 	Reason string
+	// WouldDeny is the reason the login would have been denied in armed mode; set only for a
+	// login that test mode allowed.
+	WouldDeny string
 }
 
 // statusSource is what the check asks: the counter, or a stored State.
 type statusSource interface {
 	Status(uid uint32, now time.Time) (UserStatus, error)
+	// Enforcing is false in test mode, where nobody is refused.
+	Enforcing() bool
 }
 
 // userSource is what the socket serves: the counter. Only it takes requests, as a stored State
@@ -94,9 +99,9 @@ type userSource interface {
 	SetRequest(uid uint32, request Request)
 }
 
-// decideLogin denies only a managed user who is not allowed now. What can't be worked out (an
-// unknown name, an unreadable status) is allowed and logged: a broken check must not lock out
-// the parents too.
+// decideLogin denies only a managed user who is not allowed now, and only when enforcing: in test
+// mode it allows and says what it would have denied. What can't be worked out (an unknown name,
+// an unreadable status) is allowed and logged: a broken check must not lock out the parents too.
 func decideLogin(status statusSource, lookup UIDLookup, username string, now time.Time) Verdict {
 	uid, found, err := lookup(username)
 	if err != nil {
@@ -113,6 +118,10 @@ func decideLogin(status statusSource, lookup UIDLookup, username string, now tim
 	}
 	if !userStatus.Managed || userStatus.Allowed {
 		return Verdict{Allowed: true}
+	}
+	if !status.Enforcing() {
+		log.Info().Str("user", username).Str("reason", string(userStatus.Reason)).Msg("login check: test mode, would deny")
+		return Verdict{Allowed: true, WouldDeny: string(userStatus.Reason)}
 	}
 	return Verdict{Reason: string(userStatus.Reason)}
 }

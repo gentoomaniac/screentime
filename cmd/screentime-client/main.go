@@ -57,7 +57,7 @@ type runCmd struct {
 	Config string        `default:"/etc/screentime/client.toml" help:"Server address and token; without it nothing is polled."`
 	Tick   time.Duration `default:"1s" help:"How often the time passed is counted and the limits are enforced."`
 	Socket string        `default:"/run/screentime/check.sock" help:"Where the PAM login check asks; anyone may ask about themselves, root about anyone."`
-	DryRun bool          `help:"Log what would be locked, logged out or notified instead of doing it."`
+	DryRun bool          `help:"Stay in test mode whatever the server says: log what would be locked, logged out or notified instead of doing it."`
 }
 
 func (cmd *runCmd) Run() error {
@@ -76,7 +76,10 @@ func (cmd *runCmd) Run() error {
 	counter := client.NewCounter(logind, clock, state, cmd.Tick)
 
 	var actions client.Actions = client.DryRun{}
-	if !cmd.DryRun {
+	if cmd.DryRun {
+		// The server's mode is still kept and reported, but not applied.
+		counter.ForceTestMode()
+	} else {
 		system, err := client.NewSystemActions(logind)
 		if err != nil {
 			return err

@@ -75,6 +75,7 @@ func TestPollGoesOnReportingTheRequestUntilItIsAnswered(t *testing.T) {
 func TestPollReportsARequestOfAUserWithNoCountedTime(t *testing.T) {
 	state := statusState(nil)
 	state.Users[1000].UsedSeconds = map[string]int64{}
+	state.Mode = ModeTest
 	p := newPollerTest(t, state)
 	p.counter.SetRequest(1000, openRequest("r1", 15))
 	p.script(answerOf(1000, loginState(day, 120)))

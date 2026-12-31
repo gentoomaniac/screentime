@@ -159,8 +159,37 @@ Decided with the user on 2026-12-29 (T8).
   not take it is given up on, logged at debug), and only
   if the path is a character device under `/dev/tty*` or `/dev/pts/*`. An SSH session without a
   pty can't be reached.
-- **Dry run:** `screentime-client run --dry-run` logs every action at info level instead of
-  doing it.
+- **Test mode** (T27): see "Test mode" below. `screentime-client run --dry-run` forces it
+  locally, whatever the server says.
+
+## Test mode
+
+Decided with the user on 2026-12-31 (T27): "connects and behaves normally but never actually locks
+the device, so we can set it up and do a test run, and arm the system once it works as expected."
+The parents set the mode per computer on its page; the protocol side is in
+[protocol.md](protocol.md), why a child can't enter it in [security.md](security.md).
+
+- **What stays:** polling, counting, reporting, time requests, the `status` and `request` socket
+  commands and the applet work as always.
+- **What stops:** no lock, no log out (not even for the parent's Lock now and Log out commands), no
+  desktop notification, no terminal message, and the login check always allows. Each of them is
+  logged at info level as "test mode: would ..." (the check: "would deny <user>").
+- **Where the mode comes from:** the last `PollResponse.mode`, kept in the state file (`mode`:
+  `test` or `armed`) so the check fallback and a restart without the server use it. A state file
+  with no mode counts as test mode, so a fresh install enforces nothing until the parents arm it,
+  except one that already holds answers: it comes from a client that enforced, and `ReadState`
+  reads it as armed, so an upgrade never silently stops enforcement. An answer without a mode (a
+  server older than test mode) leaves a stored mode alone and makes an unset one armed, as such a
+  server's computers always enforced.
+- **Which mode applies:** `--dry-run` wins over the server and is not stored, so the state file
+  still holds what the server chose. The poll reports the mode that is really applied
+  (`applied_mode`), so the parents' page shows armed only once the computer does.
+- **Changing mode:** the enforcer forgets its warnings and out-of-time marks, so arming starts a
+  new grace period (what was only simulated was never told) and going back to test mode drops
+  them too.
+- **Test mode in the check fallback:** `check` without the socket reads the mode from the state
+  file like everything else; it allows and logs "would deny". `--dry-run` does not reach it, being
+  a flag of the running service.
 
 ## Time requests
 

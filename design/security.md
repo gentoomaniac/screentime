@@ -21,6 +21,35 @@ on their own screen, and it can't be used to ask about a sibling. If the client 
 non-root caller can't read the root-only state file and is allowed; we trust the children to some
 extent, and the enforcer's re-lock covers the rest.
 
+## Test mode
+
+Decided with the user on 2026-12-31 (T27). A computer in test mode enforces nothing, so the question
+is who can put it there.
+
+- **Only the parents, on the server.** The mode is a column of the computer, changed behind the
+  login and the CSRF token on the computer's page. The client takes it from the poll answer, which
+  is protected by TLS and the computer's token like all of it, and keeps it in `state.json`
+  (root-only). Nothing on the child's machine sets it: the check socket knows `check`, `status` and
+  `request` and no command changes the mode, and the file is root's. A child with root can do
+  anything anyway ("What we defend against").
+- **Armed computers stay as they are.** The fail rules of the login check, see
+  [docs/pam.md](../docs/pam.md), are unchanged: an unreachable client or unreadable or corrupt
+  state file allows, a stored answer that names the user managed and out of time denies. Test mode
+  only adds one more reason to allow, and only when the stored mode says test. A state file from
+  before test mode that holds answers reads as armed, so an upgrade does not open anything.
+  A corrupt state file is moved aside and starts empty, which has no managed user either way.
+- **A lost poll** changes nothing: the client goes on with the mode it has, so arming takes
+  effect at its next successful poll and going back to test mode too. The parents' page shows
+  "armed" only once the client says it applies it.
+- **A server rolled back** to an older database may show a computer in test mode that was armed
+  since, and the next poll takes it there. That is the parents' own data going back, and the page
+  shows the mode truthfully; it is why the log of events (also lost back to the backup) is not
+  something to base enforcement on.
+- **Fresh install:** test mode until the server first answers armed. Until its first answer a
+  client has no limits at all, so it makes no difference.
+- **Older clients** (before 0.4) don't know test mode and enforce whatever the page says. The page
+  says so for a computer in test mode that polls without confirming a mode.
+
 ## Push
 
 Web Push endpoints and keys (design/push.md) are stored in the database; `vapid.json` in the data

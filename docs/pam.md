@@ -52,6 +52,12 @@ a second list of rules: put a child in the group when you add them in the web pa
   as the lock screen, with the client down), and a PAM line that passes no user at all (no
   argument and no `PAM_USER`, logged at error level). So a broken installation never locks anybody
   out, root included. Run `screentime-client check <user> -v` to see the log.
+- **Test mode** (a computer's default until the parents press Arm on its page): `check` always
+  allows. The running client logs "login check: test mode, would deny" with the user and the
+  reason as fields (a `check` that falls back to the state file logs the same line itself).
+  Everything above is how an *armed* computer decides, and is unchanged. The mode is the server's
+  choice, kept in the root-only state file; a state file from before test mode that holds answers
+  counts as armed.
 - A child who is locked out is unlocked again within one poll (30 s by default) after a parent
   gives an unlock or extra minutes, with nothing to do on the machine.
 - Don't lock the account itself (`passwd -l`, `usermod -L`, an expired password): that breaks

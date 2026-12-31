@@ -115,7 +115,7 @@ func (p *pollerTest) mustPoll(t *testing.T) {
 func (p *pollerTest) wantRequest(t *testing.T, index int, want ...*screentimev1.LoginReport) {
 	t.Helper()
 	got := p.service.requests[index]
-	if diff := cmp.Diff(&screentimev1.PollRequest{Logins: want, SystemInfo: testSystemInfo}, got, protocmp.Transform()); diff != "" {
+	if diff := cmp.Diff(&screentimev1.PollRequest{Logins: want, SystemInfo: testSystemInfo, AppliedMode: screentimev1.EnforcementMode_ENFORCEMENT_MODE_TEST}, got, protocmp.Transform()); diff != "" {
 		t.Errorf("request %d differs (-want +got):\n%s", index, diff)
 	}
 }
@@ -145,6 +145,7 @@ func loginState(budgetDay string, minutesLeft uint32) *screentimev1.LoginState {
 
 func answerOf(uid uint32, state *screentimev1.LoginState) scriptedPoll {
 	return scriptedPoll{response: &screentimev1.PollResponse{
+		Mode:       screentimev1.EnforcementMode_ENFORCEMENT_MODE_TEST,
 		TimeZone:   "Europe/Berlin",
 		ServerTime: timestamppb.New(noon),
 		Logins:     map[uint32]*screentimev1.LoginState{uid: state},

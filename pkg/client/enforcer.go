@@ -20,6 +20,8 @@ const noticeTitle = "Screen time"
 // enforcer told the user; Counter is one.
 type StateSource interface {
 	State() State
+	// Enforcing is false in test mode, where nothing is done to the sessions.
+	Enforcing() bool
 	MarkRequestNotified(uid uint32, id string)
 }
 
@@ -33,6 +35,8 @@ type Enforcer struct {
 	actions      Actions
 	clock        Clock
 	tick         time.Duration
+	// testMode is whether this pass only logs what it would do; set at the start of each pass.
+	testMode bool
 
 	// The following live in memory only: after a restart the warnings may come again and the
 	// grace period starts anew.
@@ -52,6 +56,9 @@ type outOfTime struct {
 	// locked are the sessions whose first lock was logged, so a session that stays unlocked
 	// doesn't log every tick.
 	locked map[string]bool
+	// terminated is the same for logging out: in test mode the session stays and would be
+	// ended again every tick.
+	terminated map[string]bool
 }
 
 // warnedThresholds are the warning minutes already sent on one budget day.
@@ -90,6 +97,13 @@ func (e *Enforcer) Run(ctx context.Context) {
 
 // enforce does what the commands and the limits ask for, once.
 func (e *Enforcer) enforce(ctx context.Context) {
+	if testMode := !e.state.Enforcing(); testMode != e.testMode {
+		// What was only simulated was never told or done: a change of mode starts afresh, with a new
+		// grace period, as a restart of the client does.
+		clear(e.warned)
+		clear(e.outOfTime)
+		e.testMode = testMode
+	}
 	sessions, err := e.sessions.Sessions(ctx)
 	if err != nil {
 		log.Error().Err(err).Msg("listing sessions to enforce the limits, trying again next tick")
@@ -160,7 +174,7 @@ func (e *Enforcer) carryOut(ctx context.Context, command PendingCommand, byUID m
 		if len(byUID[command.UID]) == 0 {
 			log.Debug().Uint32("uid", command.UID).Msg("log out command, but the user has no session")
 		}
-		e.terminate(ctx, command.UID, byUID[command.UID])
+		e.terminate(ctx, command.UID, byUID[command.UID], nil)
 		delete(byUID, command.UID)
 	default:
 		log.Warn().Str("command", command.Command.String()).Uint32("uid", command.UID).Msg("ignoring unknown command")
@@ -192,7 +206,7 @@ func (e *Enforcer) enforceUser(ctx context.Context, uid uint32, sessions []Sessi
 		out = nil // a new budget day, a new grace period
 	}
 	if out == nil {
-		out = &outOfTime{budgetDay: status.BudgetDay, since: mono, noticed: map[string]bool{}, locked: map[string]bool{}}
+		out = &outOfTime{budgetDay: status.BudgetDay, since: mono, noticed: map[string]bool{}, locked: map[string]bool{}, terminated: map[string]bool{}}
 		e.outOfTime[uid] = out
 		log.Info().Uint32("uid", uid).Str("reason", string(status.Reason)).Msg("out of time")
 	}
@@ -227,7 +241,7 @@ func (e *Enforcer) enforceUser(ctx context.Context, uid uint32, sessions []Sessi
 		e.notify(ctx, uid, staying, Notice{Body: "Screen time is over. The screen stays locked.", Critical: true})
 	}
 	if left <= 0 {
-		e.terminate(ctx, uid, slices.DeleteFunc(slices.Clone(sessions), func(s Session) bool { return !endsAfterGrace(s) }))
+		e.terminate(ctx, uid, slices.DeleteFunc(slices.Clone(sessions), func(s Session) bool { return !endsAfterGrace(s) }), out)
 	}
 }
 
@@ -311,6 +325,10 @@ func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session, out
 			}
 			out.locked[s.ID] = true
 		}
+		if e.testMode {
+			event.Uint32("uid", uid).Str("session", s.ID).Msg("test mode: would lock session")
+			continue
+		}
 		event.Uint32("uid", uid).Str("session", s.ID).Msg("locking session")
 		if err := e.actions.LockSession(ctx, s.ID); err != nil {
 			log.Error().Err(err).Uint32("uid", uid).Msg("locking session failed")
@@ -318,8 +336,20 @@ func (e *Enforcer) lock(ctx context.Context, uid uint32, sessions []Session, out
 	}
 }
 
-func (e *Enforcer) terminate(ctx context.Context, uid uint32, sessions []Session) {
+// terminate logs the sessions out. With out, a session that was already logged out in that
+// out-of-time period is skipped in test mode, where it is still there on the next tick.
+func (e *Enforcer) terminate(ctx context.Context, uid uint32, sessions []Session, out *outOfTime) {
 	for _, s := range sessions {
+		if e.testMode {
+			if out != nil {
+				if out.terminated[s.ID] {
+					continue
+				}
+				out.terminated[s.ID] = true
+			}
+			log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("test mode: would log out session")
+			continue
+		}
 		log.Info().Uint32("uid", uid).Str("session", s.ID).Msg("logging out session")
 		if err := e.actions.TerminateSession(ctx, s.ID); err != nil {
 			log.Error().Err(err).Uint32("uid", uid).Msg("logging out session failed")
@@ -337,12 +367,20 @@ func (e *Enforcer) notify(ctx context.Context, uid uint32, sessions []Session, n
 		case isGraphical(s):
 			desktop = true
 		case s.TTY != "":
+			if e.testMode {
+				log.Info().Uint32("uid", uid).Str("session", s.ID).Str("message", notice.Body).Msg("test mode: would write terminal message")
+				continue
+			}
 			if err := e.actions.WriteTTY(s.TTY, "\r\nscreentime: "+notice.Body+"\r\n"); err != nil {
 				log.Warn().Err(err).Uint32("uid", uid).Str("session", s.ID).Msg("terminal message failed")
 			}
 		}
 	}
 	if desktop {
+		if e.testMode {
+			log.Info().Uint32("uid", uid).Str("message", notice.Body).Msg("test mode: would show desktop notification")
+			return
+		}
 		notice.Title = noticeTitle
 		if err := e.actions.NotifyDesktop(ctx, uid, notice); err != nil {
 			log.Warn().Err(err).Uint32("uid", uid).Msg("desktop notification failed")

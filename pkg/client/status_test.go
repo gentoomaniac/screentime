@@ -14,6 +14,7 @@ import (
 // budget is 60 minutes.
 func statusState(used map[string]int64) State {
 	state := newState()
+	state.Mode = ModeArmed
 	state.Users[1000] = &UserState{
 		Rules:       UserRules{TimeZone: "UTC"},
 		UsedSeconds: used,

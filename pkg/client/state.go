@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -59,11 +61,28 @@ type UserState struct {
 	Request *Request `json:"request,omitempty"`
 }
 
+// Mode is whether the client really locks and logs out, or only records what it would do.
+type Mode string
+
+const (
+	// ModeTest does everything but the actions themselves, see design/client.md.
+	ModeTest Mode = "test"
+	// ModeArmed enforces the limits.
+	ModeArmed Mode = "armed"
+)
+
 // State is everything the client keeps on disk, by uid.
 type State struct {
 	Version int                   `json:"version"`
 	Users   map[uint32]*UserState `json:"users"`
+	// Mode is what the server last said. Empty means it never has, and counts as test mode:
+	// a fresh install enforces nothing until the parents arm it. ReadState gives a file from
+	// before test mode the mode it was enforcing in.
+	Mode Mode `json:"mode,omitempty"`
 }
+
+// Enforcing tells whether the client really locks, logs out, notifies and refuses logins.
+func (s State) Enforcing() bool { return s.Mode == ModeArmed }
 
 func newState() State {
 	return State{Version: stateVersion, Users: map[uint32]*UserState{}}
@@ -98,6 +117,12 @@ func ReadState(path string) (State, error) {
 		if user == nil {
 			delete(state.Users, uid)
 		}
+	}
+	// An upgrade must not silently stop enforcement: a file with answers in it but no mode comes
+	// from a client that enforced.
+	hasAnswer := func(user *UserState) bool { return user.Answer != nil }
+	if state.Mode == "" && slices.ContainsFunc(slices.Collect(maps.Values(state.Users)), hasAnswer) {
+		state.Mode = ModeArmed
 	}
 	return state, nil
 }

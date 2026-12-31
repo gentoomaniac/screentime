@@ -38,6 +38,7 @@ func TestAnswerWithAGrantSurvivesTheStateFile(t *testing.T) {
 	captureLogs(t)
 	path := filepath.Join(t.TempDir(), "state.json")
 	want := newState()
+	want.Mode = ModeArmed
 	want.Users[1000] = managed(100)
 	want.Users[1000].Answer.Grant = grantUntil(13, 0, true)
 

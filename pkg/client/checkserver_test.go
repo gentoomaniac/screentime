@@ -217,6 +217,7 @@ func TestCheckServerReadsTheCallersUIDFromTheKernel(t *testing.T) {
 	users := map[string]uint32{"me": own, "other": own + 1}
 	lookup := func(name string) (uint32, bool, error) { uid, ok := users[name]; return uid, ok, nil }
 	state := newState()
+	state.Mode = ModeArmed
 	state.Users[own] = statusState(map[string]int64{day: usedUpSeconds}).Users[1000]
 
 	path := filepath.Join(shortTempDir(t), "check.sock")

@@ -105,7 +105,10 @@ func (p *Poller) TakeCommands() []PendingCommand {
 // after the rollover while offline, and stores the answer.
 func (p *Poller) poll(ctx context.Context) error {
 	state := p.counter.State()
-	request := &screentimev1.PollRequest{SystemInfo: p.info}
+	request := &screentimev1.PollRequest{SystemInfo: p.info, AppliedMode: screentimev1.EnforcementMode_ENFORCEMENT_MODE_TEST}
+	if p.counter.Enforcing() {
+		request.AppliedMode = screentimev1.EnforcementMode_ENFORCEMENT_MODE_ARMED
+	}
 	for _, uid := range slices.Sorted(maps.Keys(state.Users)) {
 		user := state.Users[uid]
 		open := user.Request
@@ -152,9 +155,18 @@ func (p *Poller) poll(ctx context.Context) error {
 	return nil
 }
 
-// store keeps the answer of each user in it that is valid, and marks the users it lacks
+// store takes the mode from the response, then keeps the answer of each user in it that is valid, and marks the users it lacks
 // unmanaged. An answer that doesn't validate leaves the old one in force.
 func (p *Poller) store(before State, response *screentimev1.PollResponse) {
+	switch response.Mode {
+	case screentimev1.EnforcementMode_ENFORCEMENT_MODE_TEST:
+		p.counter.SetMode(ModeTest)
+	case screentimev1.EnforcementMode_ENFORCEMENT_MODE_ARMED:
+		p.counter.SetMode(ModeArmed)
+	default:
+		// A server older than test mode: its computers have always enforced.
+		p.counter.SetModeIfUnset(ModeArmed)
+	}
 	if _, err := time.LoadLocation(response.TimeZone); err != nil {
 		log.Error().Err(err).Str("time_zone", response.TimeZone).Msg("answer has an unknown time zone, ignoring it")
 		return
