@@ -51,7 +51,7 @@ func describeMode(computer store.Computer) modeView {
 	default:
 		view.Headline = "Test mode"
 		if computer.Armed {
-			view.Pending = fmt.Sprintf("Arming requested; applies when %s next checks in.", computer.Name)
+			view.Pending = fmt.Sprintf("Arming requested; applies when %s next checks in. A client started with --dry-run never applies it.", computer.Name)
 		}
 	}
 	return view

@@ -56,7 +56,7 @@ func TestArmingTakesEffectOnlyOnceTheClientConfirmsIt(t *testing.T) {
 	if got, want := e.feedbackAfter(rec), "desktop is armed from its next check-in"; got != want {
 		t.Errorf("feedback = %q, want %q", got, want)
 	}
-	page := e.wantPageWith(e.computerPath(computer), "Arming requested; applies when desktop next checks in.", "Back to test mode…")
+	page := e.wantPageWith(e.computerPath(computer), "Arming requested; applies when desktop next checks in.", "never applies it", "Back to test mode…")
 	if strings.Contains(page, "<strong>Armed</strong>") {
 		t.Error("the page says Armed before the client applies it")
 	}
@@ -230,5 +230,21 @@ func TestOverviewHasNoTestModeLineOnceAllComputersAreArmed(t *testing.T) {
 
 	if page := e.get("/").Body.String(); strings.Contains(page, "test mode") {
 		t.Errorf("the overview talks about test mode:\n%s", page)
+	}
+}
+
+func TestOverviewSaysAComputerThatNeverCheckedInIsInTestMode(t *testing.T) {
+	e := newWebEnv(t)
+	e.logIn()
+	computer, _ := e.addComputer("desktop")
+	e.link("Anna", "desktop", 1000, nil)
+
+	e.wantPageWith("/", "desktop is in test mode: nothing is locked")
+
+	// Asked to arm, but with no client yet to do it, it is no longer called a test: nothing says
+	// what it does.
+	e.setMode(computer, "armed")
+	if page := e.get("/").Body.String(); strings.Contains(page, "desktop is in test mode") {
+		t.Errorf("a computer asked to arm that never checked in is called in test mode:\n%s", page)
 	}
 }
