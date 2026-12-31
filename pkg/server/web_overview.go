@@ -142,34 +142,39 @@ func (w *Web) showOverview(rw http.ResponseWriter, r *http.Request, csrf string,
 	w.render(rw, status, "overview", data)
 }
 
+// overviewFacts is what the overview of every child is made from, read once for all of them.
+type overviewFacts struct {
+	now           time.Time
+	computerNames map[int64]string
+	logins        []store.Login
+}
+
+func (w *Web) overviewFactsOf(tx *store.Tx) (overviewFacts, error) {
+	computers, err := tx.Computers()
+	if err != nil {
+		return overviewFacts{}, err
+	}
+	facts := overviewFacts{now: w.now(), computerNames: map[int64]string{}}
+	for _, computer := range computers {
+		facts.computerNames[computer.ID] = computer.Name
+	}
+	facts.logins, err = tx.Logins()
+	return facts, err
+}
+
 func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, []*requestView, error) {
-	now := w.now()
 	children, err := tx.Children()
 	if err != nil {
 		return nil, nil, err
 	}
-	computers, err := tx.Computers()
+	facts, err := w.overviewFactsOf(tx)
 	if err != nil {
 		return nil, nil, err
 	}
-	computerNames := map[int64]string{}
-	for _, computer := range computers {
-		computerNames[computer.ID] = computer.Name
-	}
-	logins, err := tx.Logins()
-	if err != nil {
-		return nil, nil, err
-	}
-
 	var overviews []childOverview
 	var requests []*requestView
 	for _, child := range children {
-		// A login-less "login" of the child is its shared budget.
-		input, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, now)
-		if err != nil {
-			return nil, nil, err
-		}
-		overtime, err := tx.OvertimeMinutes(child.ID, status.BudgetDay, status.BudgetDay)
+		overview, err := w.overviewOf(tx, csrf, child, facts)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -180,69 +185,85 @@ func (w *Web) childOverviews(tx *store.Tx, csrf string) ([]childOverview, []*req
 		if request != nil {
 			requests = append(requests, request)
 		}
-		grant, err := w.grantControlsFor(tx, csrf, child, input, status, unlockMinutes)
-		if err != nil {
-			return nil, nil, err
-		}
-		budget := input.Rules.BudgetMinutes[status.BudgetWeekday] + input.ExtraMinutes
-		state := ringStateOf(status.Allowed, status.MinutesLeft, child.WarningMinutes)
-		overview := childOverview{
-			ID:        child.ID,
-			Name:      child.Name,
-			Used:      input.UsedMinutes,
-			Budget:    budget,
-			Left:      status.MinutesLeft,
-			State:     state,
-			StateText: stateText(state, status),
-			StateIcon: stateIcon(state, status),
-			RingFill:  ringFill(status.MinutesLeft, budget),
-			// Absent from the map means none.
-			Overtime: overtime[status.BudgetDay],
-			Grant:    grant,
-		}
-		lastSeen := store.Login{}
-		lastSeenComputer := ""
-		reporting := map[string]time.Time{} // computer name to its latest report
-		for _, login := range logins {
-			if login.ChildID != child.ID {
-				continue
-			}
-			overview.Linked = true
-			computer := computerNames[login.ComputerID]
-			if login.LastSeen.After(lastSeen.LastSeen) {
-				lastSeen, lastSeenComputer = login, computer
-			}
-			if now.Sub(login.LastSeen) <= loginIsOnWithin && login.LastSeen.After(reporting[computer]) {
-				reporting[computer] = login.LastSeen
-			}
-			if login.IsAdmin {
-				overview.Admins = append(overview.Admins, fmt.Sprintf("%s (uid %d)", computer, login.UID))
-			}
-			if login.OwnBudget != nil {
-				ownInput, ownStatus, err := budgetStatus(tx, child, login, w.location, now)
-				if err != nil {
-					return nil, nil, err
-				}
-				overview.OwnLogins = append(overview.OwnLogins, loginOverview{
-					Computer: computer,
-					UID:      login.UID,
-					Used:     ownInput.UsedMinutes,
-					Budget:   ownInput.Rules.BudgetMinutes[ownStatus.BudgetWeekday],
-					Left:     ownStatus.MinutesLeft,
-				})
-			}
-		}
-		for name, seen := range reporting {
-			overview.Reporting = append(overview.Reporting, computerSeen{Name: name, Ago: ago(now.Sub(seen))})
-		}
-		slices.SortFunc(overview.Reporting, func(a, b computerSeen) int { return strings.Compare(a.Name, b.Name) })
-		if len(reporting) == 0 && overview.Linked {
-			overview.LastSeen = "No computer has reported yet"
-			if !lastSeen.LastSeen.IsZero() {
-				overview.LastSeen = fmt.Sprintf("Last seen %s on %s", w.formatSeen(lastSeen.LastSeen), lastSeenComputer)
-			}
-		}
 		overviews = append(overviews, overview)
 	}
 	return overviews, requests, nil
+}
+
+// overviewOf is the state of one child today, as the overview card and the top of the child's
+// profile show it.
+func (w *Web) overviewOf(tx *store.Tx, csrf string, child store.Child, facts overviewFacts) (childOverview, error) {
+	now := facts.now
+	// A login-less "login" of the child is its shared budget.
+	input, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, now)
+	if err != nil {
+		return childOverview{}, err
+	}
+	overtime, err := tx.OvertimeMinutes(child.ID, status.BudgetDay, status.BudgetDay)
+	if err != nil {
+		return childOverview{}, err
+	}
+	grant, err := w.grantControlsFor(tx, csrf, child, input, status, unlockMinutes)
+	if err != nil {
+		return childOverview{}, err
+	}
+	budget := input.Rules.BudgetMinutes[status.BudgetWeekday] + input.ExtraMinutes
+	state := ringStateOf(status.Allowed, status.MinutesLeft, child.WarningMinutes)
+	overview := childOverview{
+		ID:        child.ID,
+		Name:      child.Name,
+		Used:      input.UsedMinutes,
+		Budget:    budget,
+		Left:      status.MinutesLeft,
+		State:     state,
+		StateText: stateText(state, status),
+		StateIcon: stateIcon(state, status),
+		RingFill:  ringFill(status.MinutesLeft, budget),
+		// Absent from the map means none.
+		Overtime: overtime[status.BudgetDay],
+		Grant:    grant,
+	}
+	lastSeen := store.Login{}
+	lastSeenComputer := ""
+	reporting := map[string]time.Time{} // computer name to its latest report
+	for _, login := range facts.logins {
+		if login.ChildID != child.ID {
+			continue
+		}
+		overview.Linked = true
+		computer := facts.computerNames[login.ComputerID]
+		if login.LastSeen.After(lastSeen.LastSeen) {
+			lastSeen, lastSeenComputer = login, computer
+		}
+		if now.Sub(login.LastSeen) <= loginIsOnWithin && login.LastSeen.After(reporting[computer]) {
+			reporting[computer] = login.LastSeen
+		}
+		if login.IsAdmin {
+			overview.Admins = append(overview.Admins, fmt.Sprintf("%s (uid %d)", computer, login.UID))
+		}
+		if login.OwnBudget != nil {
+			ownInput, ownStatus, err := budgetStatus(tx, child, login, w.location, now)
+			if err != nil {
+				return childOverview{}, err
+			}
+			overview.OwnLogins = append(overview.OwnLogins, loginOverview{
+				Computer: computer,
+				UID:      login.UID,
+				Used:     ownInput.UsedMinutes,
+				Budget:   ownInput.Rules.BudgetMinutes[ownStatus.BudgetWeekday],
+				Left:     ownStatus.MinutesLeft,
+			})
+		}
+	}
+	for name, seen := range reporting {
+		overview.Reporting = append(overview.Reporting, computerSeen{Name: name, Ago: ago(now.Sub(seen))})
+	}
+	slices.SortFunc(overview.Reporting, func(a, b computerSeen) int { return strings.Compare(a.Name, b.Name) })
+	if len(reporting) == 0 && overview.Linked {
+		overview.LastSeen = "No computer has reported yet"
+		if !lastSeen.LastSeen.IsZero() {
+			overview.LastSeen = fmt.Sprintf("Last seen %s on %s", w.formatSeen(lastSeen.LastSeen), lastSeenComputer)
+		}
+	}
+	return overview, nil
 }
