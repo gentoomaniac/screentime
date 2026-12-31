@@ -44,8 +44,10 @@ On the Computers page the computer now shows "last report …" instead of "Not r
 2. On the parents' page: **Computers → ⋮ → Link login…**, the uid and the child.
 3. `usermod -aG screentime anna`. The child logs out and in again.
 
-From now on the time counts, warns and locks. Steps 4 and 5 stop a child who is out of time from
-logging in again.
+From now on the time counts. A computer you add starts in **test mode**: it connects and behaves
+normally, but nothing is locked, logged out, shown or refused; the computer's page lists what it
+would have done (step 6). Steps 4 and 5 will stop a child who is out of time from logging in
+again once the computer is armed.
 
 ## 4. Keep a way back in
 
@@ -89,9 +91,19 @@ are never checked, even if the client is broken or missing.
 Never add the lines to `system-login`, `system-local-login`, `su`, `sudo`, `crond` or
 `systemd-user`. To try the lines before a real login, see pamtester in [pam.md](pam.md).
 
-## 6. Test
+## 6. Test run, then arm
 
-In one of the root shells:
+First in test mode, where nothing can go wrong for the child:
+
+1. Set today's budget of the child to 0 (**Rules** tab, Save rules). Within 30 seconds the
+   computer's page (**Computers →** its name) lists, under **Activity**, what it would do: "Would
+   lock Anna's session · time used up", the notices, "Would refuse Anna's login". In test mode
+   `screentime-client check anna -v` says allow, and logs "would deny".
+2. Happy with it? Set the budget back (**Save rules**), then on the computer's page press
+   **Arm…** and confirm. From the computer's next check-in (within 30 seconds) the page says
+   **Armed**; until then it says "Arming requested". **Back to test mode…** undoes it the same way.
+
+Now the real test, in one of the root shells:
 
 ```
 screentime-client check anna -v; echo $?    # 0 = may log in now, 1 = not allowed now

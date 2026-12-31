@@ -160,18 +160,15 @@ Use a test account, not your own, and do it on a machine where you can reach a r
 
 1. `useradd -m screentimetest`, add it as a child (`add-child`), link its uid, and give it
    a few minutes on the web page.
-2. Stop the service, run the client by hand in dry-run mode, and watch what it would do
-   (it logs instead of locking, logging out or notifying):
-
-   ```
-   systemctl stop screentime-client
-   screentime-client run --dry-run
-   ```
-
-   Log in as the test account (another VT is enough), wait for the time to run out and look
-   at the log lines.
-3. `systemctl start screentime-client` and repeat for real: the warning, the lock, the logout
-   after the grace period.
+2. A computer you add starts in **test mode**: the client connects and counts, but locks, logs
+   out, notifies and refuses nothing, and the computer's page (**Computers →** its name) lists
+   under **Activity** what it would have done. Log in as the test account (another VT is enough),
+   wait for the time to run out, and look at the list ("Would lock ...", "Would log ... out").
+   (To try the client by hand instead, stop the service and run `screentime-client run
+   --dry-run`: it stays in test mode whatever the server says.)
+3. On the computer's page press **Arm…** and confirm. Within 30 seconds the page says **Armed**.
+   Repeat for real: the warning, the lock, the logout after the grace period. **Back to test
+   mode…** undoes it.
 4. Only then add the PAM lines, test them with `pamtester` as docs/pam.md says, and last add the
    real children to the group.
 
