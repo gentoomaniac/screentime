@@ -39,6 +39,9 @@ trusts it: text is cut to 200 bytes (at a character) and stripped of unprintable
 and a number no real computer has (more than 4096 CPUs, more than 1 PiB, a boot time before 2000
 or more than a day ahead) is taken as unknown.
 
+Every poll also carries the **mode the client is applying** (`applied_mode`: test or armed) and the
+**action events** it has not seen acknowledged (T27, see "Test mode" below).
+
 The answer carries the child's whole rule set, so an offline client can work out any later day
 itself with the same rules engine. Per login, by uid:
 
@@ -73,6 +76,29 @@ The computer's token travels in an `Authorization: Bearer <token>` header, not i
 
 The definition is `proto/screentime/v1/client.proto`; `go generate ./pkg/api` regenerates the Go
 code (system `protoc`, plugins pinned in `go.mod`).
+
+## Test mode and the action log
+
+Decided with the user on 2026-12-31 (T27); what the client does in each mode is in
+[client.md](client.md), why a child can't change it in [security.md](security.md).
+
+- **Mode:** the answer's `mode` is what the parents chose for the computer: `ARMED` or `TEST`.
+  `UNSPECIFIED` (a server older than test mode) means the client keeps the mode it has. The
+  client names the mode it really applies in the next poll's `applied_mode`; it can differ from
+  the answer's (`--dry-run` forces test mode, and a lost answer leaves the old mode in force), so
+  the server never shows a mode as in force before the client confirms it. `UNSPECIFIED` there
+  means a client older than test mode, which always enforces.
+- **Events:** each thing the client does, or in test mode would do (lock, log out, desktop
+  notification, terminal message, login denied), is an `ActionEvent`: a `seq` that counts up per
+  computer and is kept by the client, the time, the uid, the kind, whether it was only simulated
+  and a short text (the reason, or the notice). Every poll repeats the events not yet
+  acknowledged, oldest first, up to 1000 of them; the answer's `acked_event_seq` is the highest seq
+  the server has stored, and the client drops its events up to it. The server ignores a
+  `(computer, seq)` it already has, so a repeat changes nothing, as with time requests. If the
+  queue is full the oldest are dropped and an `EVENTS_DROPPED` event says how many. A client
+  that finds `acked_event_seq` above its own counter (its state file was lost) continues
+  from there, so new events are not taken for repeats.
+- The server keeps events for 30 days and, like system information, never trusts their text.
 
 ## Offline
 

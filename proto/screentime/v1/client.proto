@@ -26,6 +26,69 @@ message PollRequest {
   // from an old backup, reinstalled) learns it at once. Left out by clients
   // older than the field.
   SystemInfo system_info = 2;
+
+  // The mode the client is applying right now, which is not always the one the
+  // server asked for (--dry-run forces test mode, and a lost answer leaves the
+  // old mode in force). Unspecified from clients older than test mode, which
+  // always enforce.
+  EnforcementMode applied_mode = 3;
+
+  // What the client did, or in test mode would have done, and has not yet seen
+  // acknowledged, oldest first. Resent in every poll until the answer's
+  // acked_event_seq reaches the highest seq here, so a lost poll loses nothing.
+  repeated ActionEvent events = 4;
+}
+
+// EnforcementMode is whether a computer really locks and logs out (armed), or
+// only records what it would do (test), see design/client.md.
+enum EnforcementMode {
+  ENFORCEMENT_MODE_UNSPECIFIED = 0;
+  // Everything runs as usual, but nothing is locked, logged out, shown or
+  // refused: each action is recorded as a simulated event instead.
+  ENFORCEMENT_MODE_TEST = 1;
+  // The limits are enforced for real.
+  ENFORCEMENT_MODE_ARMED = 2;
+}
+
+// ActionEvent is one thing the client did or, in test mode, would have done.
+message ActionEvent {
+  // Counts up per computer, persisted by the client. The server ignores a seq
+  // it already stored for the computer, which is how repeats are told apart.
+  uint64 seq = 1;
+
+  // When the client did it.
+  google.protobuf.Timestamp time = 2;
+
+  // The login it was done to; 0 if it belongs to none (EVENTS_DROPPED).
+  uint32 uid = 3;
+
+  ActionKind kind = 4;
+
+  // True if the client only simulated it (test mode).
+  bool simulated = 5;
+
+  // Why, for people: "time used up", or the text of the notification. For
+  // EVENTS_DROPPED the number of events lost, in decimal. Untrusted, like all
+  // client text.
+  string text = 6;
+}
+
+// ActionKind is what an ActionEvent is about.
+enum ActionKind {
+  ACTION_KIND_UNSPECIFIED = 0;
+  // A session was locked.
+  ACTION_KIND_LOCK = 1;
+  // A session was ended.
+  ACTION_KIND_LOGOUT = 2;
+  // A desktop notification was shown.
+  ACTION_KIND_NOTIFY = 3;
+  // A message was written to a text console or SSH terminal.
+  ACTION_KIND_TERMINAL_MESSAGE = 4;
+  // The login check refused (or in test mode would have refused) a login.
+  ACTION_KIND_LOGIN_DENIED = 5;
+  // The client's queue was full and its oldest events were dropped; text holds
+  // how many.
+  ACTION_KIND_EVENTS_DROPPED = 6;
 }
 
 // SystemInfo describes the computer for the parent's page about it. Every field
@@ -135,6 +198,14 @@ message PollResponse {
   // State per login, by uid. A login that is not linked to a child is absent;
   // the client treats a missing uid as unknown and applies no limits.
   map<uint32, LoginState> logins = 4;
+
+  // The mode the parents chose for this computer. Unspecified from a server
+  // older than test mode: the client then keeps the mode it has.
+  EnforcementMode mode = 5;
+
+  // The highest event seq the server has stored for this computer. The client
+  // drops its events up to it, and never numbers a new event below it.
+  uint64 acked_event_seq = 6;
 }
 
 // LoginState is the child's whole rule set plus the current state of its
