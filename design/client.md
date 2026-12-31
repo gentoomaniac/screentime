@@ -209,7 +209,8 @@ armed mode, `simulated` in test mode, so the log stays useful after arming.
   sends all of it in every poll and drops what `acked_event_seq` covers. At 1000 events the
   oldest 100 are replaced by one `events_dropped` marker (with their seq, counting the events it
   stands for), so a server that is away for long costs a bounded file. A lost state file starts
-  counting from the server's ack.
+  counting from the server's ack, from the first answer on: events made before that answer could
+  be taken for repeats and ignored.
 - **Not recorded:** the check without the socket (the `check` process, as the state file's
   reader, writes nothing; the line goes to the log: "would deny"). That is the client being down.
 
