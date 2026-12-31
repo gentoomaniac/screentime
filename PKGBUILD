@@ -4,7 +4,7 @@
 # file; packaging/arch/PKGBUILD builds client and server from source.
 # On a release: set pkgver, then run updpkgsums.
 pkgname=screentime-client
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="Screen time limits for children's Linux accounts (client)"
 arch=('x86_64' 'aarch64')
@@ -23,11 +23,11 @@ source=("${_release}/screentime-extras_${pkgver}.tar.gz"
 noextract=("screentime-applet_${pkgver}.plasmoid")
 source_x86_64=("${_release}/${pkgname}_${pkgver}_linux-amd64")
 source_aarch64=("${_release}/${pkgname}_${pkgver}_linux-arm64")
-sha256sums=('a8e7ce4ff668d41ee4b41106b3122567732a6c7c486290a5ea7c26d4e563ecdc'
-            '30cb37520ba410ef83380e14ed783d09e70a7d11811273a4a0e9ec3a064b5109'
+sha256sums=('3c672e33b8bc860c5936df37adcf91e0e13051c6189757e44beac925246629e7'
+            '84ee149d80b6db0b4adaa20f2c0870a5e440de4dd9364b21d676632047934e5d'
             '1e05d69286fba15c2b04d6d87539e1ed1540e881e3691b6c911140b0b2d344c4')
-sha256sums_x86_64=('0866ca69b7697d693d1d6c27552197df3c2ecb51b00a6a793c5773299441d472')
-sha256sums_aarch64=('f5b731d2dbed21e0dfd9e464d39768a958fa8658d1cb5ef1c746ca6151c998cd')
+sha256sums_x86_64=('21c18b3e2be47038951fb3b8e999c2bc2b04812ddcfe7a468e5fd27277853c73')
+sha256sums_aarch64=('6d080d01db6d2f7c9a041489d7edd06975c80c1a663657a91b962a01bbe7b48b')
 
 package() {
   local goarch=amd64
@@ -47,7 +47,7 @@ package() {
   chmod -R u=rwX,go=rX "$plasmoid"
   install -Dm644 "$extras/logo-framed.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/screentime.svg"
 
-  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" "$extras"/{README,install,pam}.md
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" "$extras"/{README,client-setup,install,pam}.md
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/examples" "$extras/examples/client.toml"
   install -Dm644 "LICENSE-${pkgver}" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
