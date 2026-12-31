@@ -1,10 +1,36 @@
 {{/* What went wrong with a whole page, in Material's error colours. */}}
 {{define "error-message"}}<div class="error-container problems" id="page-error" role="alert">{{.}}</div>{{end}}
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
-{{define "grant"}}
-{{if .Until}}<p class="on">Unlocked until {{.Until}}, {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}.</p>
-<button type="button" data-opens="end-grant-{{.ChildID}}">End now…</button>{{template "end-grant" .}}{{end}}
+{{/* The child's state today: the ring and what it says. Takes a childOverview. */}}
+{{define "child-time"}}<svg class="ring ring-{{.State}}" viewBox="0 0 100 100" role="img" aria-label="{{.Left}} minutes left">
+<circle class="track" cx="50" cy="50" r="42"/>
+{{if ne .RingFill "0.0"}}<circle class="progress" cx="50" cy="50" r="42" stroke-dasharray="{{.RingFill}} 264"/>{{end}}
+<text class="left" x="50" y="55">{{.Left}}</text>
+<text class="unit" x="50" y="72">min left</text>
+</svg>
+<div>
+{{if .StateText}}<p class="state state-{{.State}}">{{template "icon" .StateIcon}} {{.StateText}}</p>{{end}}
+<p>{{.Used}} of {{.Budget}} min used today</p>
+{{if .Overtime}}<p class="warning">Used {{.Overtime}} min after time was up</p>{{end}}
+</div>{{end}}
+{{/* What else is going on for the child: own budgets, the unlock, computers, warnings. Takes a childOverview. */}}
+{{define "child-lines"}}<ul class="child-lines">
+{{range .OwnLogins}}<li>{{template "icon" "person_add"}}<span>{{.Computer}} (uid {{.UID}}) has its own budget: {{.Left}} min left ({{.Used}} of {{.Budget}} used)</span></li>
 {{end}}
+{{with .Grant}}{{if .Until}}<li>{{template "icon" "lock_open"}}<span>Unlocked until {{.Until}} · {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}</span>
+<button type="button" class="text" data-opens="end-grant-{{.ChildID}}">End…</button>{{template "end-grant" .}}</li>{{end}}{{end}}
+{{range .Reporting}}<li>{{template "icon" "computer"}}<span>{{.Name}} · reported {{.Ago}}</span></li>
+{{end}}
+{{range .Admins}}<li class="warning">{{template "icon" "warning"}}<span>{{.}} has admin rights: can get around the limits</span></li>
+{{end}}
+{{if not .Linked}}<li class="muted">No computers linked yet.</li>
+{{else if .LastSeen}}<li class="muted">{{template "icon" "schedule"}}<span>{{.LastSeen}}</span></li>{{end}}
+</ul>{{end}}
+{{/* Add minutes and Unlock, which the overview card and the profile both show, and the dialogs they open. Takes a grantControls. */}}
+{{define "child-actions"}}<button type="button" data-opens="minutes-{{.ChildID}}">Add minutes…</button>
+<button type="button" class="quiet" data-opens="unlock-{{.ChildID}}">Unlock…</button>
+{{template "minutes-dialog" .}}
+{{template "unlock-dialog" .}}{{end}}
 {{define "end-grant"}}{{template "confirm" (args "ID" (printf "end-grant-%d" .ChildID) "CSRF" .CSRF "Action" (printf "/children/%d/grant/end" .ChildID)
   "Title" (printf "End %s's unlock?" .ChildName) "Text" (printf "The rules apply to %s again at once, so the computers may lock or log out soon." .ChildName) "Button" "End unlock")}}{{end}}
 {{/* The span, the counting and what they mean, which the Unlock dialog and the review of a request share. */}}
@@ -71,12 +97,13 @@ and takes ID, CSRF, Action, Title, Text, Button and, if the POST needs one, Name
 {{define "child-menu"}}<div class="menu-wrap" data-menu data-ui>
 <button type="button" class="circle transparent" id="menu-button-{{.ChildID}}" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-{{.ChildID}}" aria-label="More actions for {{.ChildName}}">{{template "icon" "more_vert"}}</button>
 <menu class="no-wrap" role="menu" id="menu-{{.ChildID}}" aria-labelledby="menu-button-{{.ChildID}}">
-<li role="none"><a role="menuitem" tabindex="-1" href="/children/{{.ChildID}}/rules">Edit rules</a></li>
 <li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="lock-{{.ChildID}}">Lock now…</button></li>
 <li role="none"><button type="button" role="menuitem" tabindex="-1" data-opens="logout-{{.ChildID}}">Log out all sessions…</button></li>
 </menu>
 </div>
-{{template "confirm" (args "ID" (printf "lock-%d" .ChildID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ChildID) "Name" "command" "Value" "lock"
+{{template "lock-dialogs" .}}{{end}}
+{{/* The confirmations of Lock now and Log out all sessions. Takes a grantControls. */}}
+{{define "lock-dialogs"}}{{template "confirm" (args "ID" (printf "lock-%d" .ChildID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ChildID) "Name" "command" "Value" "lock"
   "Title" (printf "Lock %s now?" .ChildName) "Text" "A one-off command, delivered when the computer next checks in." "Button" "Lock now")}}
 {{template "confirm" (args "ID" (printf "logout-%d" .ChildID) "CSRF" .CSRF "Action" (printf "/children/%d/command" .ChildID) "Name" "command" "Value" "logout"
   "Title" (printf "Log out %s everywhere?" .ChildName) "Text" (printf "Ends all of %s's sessions on every computer; unsaved work is lost. A one-off command, delivered when the computer next checks in." .ChildName) "Button" "Log out")}}{{end}}

@@ -118,7 +118,7 @@ func TestPagesOfferGrantsAndShowTheActiveOne(t *testing.T) {
 	}
 
 	e.post(e.childPath()+"/grant", url.Values{"span": {"30"}})
-	for path, line := range map[string]string{"/": "Unlocked until 12:30 · doesn't count toward the limit", e.childPath(): "Unlocked until 12:30, doesn't count toward the limit."} {
+	for path, line := range map[string]string{"/": "Unlocked until 12:30 · doesn't count toward the limit", e.childPath(): "Unlocked until 12:30 · doesn't count toward the limit"} {
 		page := e.get(path).Body.String()
 		for _, want := range []string{line, `action="/children/1/grant/end"`} {
 			if !strings.Contains(page, want) {

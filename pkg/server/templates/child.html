@@ -1,24 +1,22 @@
 {{define "content"}}
-<nav class="tabs" aria-label="Pages of {{.Name}}">
-<a href="/children/{{.ID}}"{{if eq .Tab "today"}} aria-current="page"{{end}}>Today</a>
-<a href="/children/{{.ID}}/rules"{{if eq .Tab "rules"}} aria-current="page"{{end}}>Rules</a>
-<a href="/children/{{.ID}}/statistics"{{if eq .Tab "statistics"}} aria-current="page"{{end}}>Statistics</a>
-</nav>
-{{if .Errors}}<div class="error-container problems" role="alert"><p>Not saved:</p><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-{{if eq .Tab "today"}}
-<section>
-<div class="card-head"><h2>Today</h2>{{template "child-menu" .Grant}}</div>
+<section class="profile-head" aria-labelledby="today-title">
+<h2 id="today-title">Today</h2>
 {{template "request" .Request}}
-<p>Budget day {{.BudgetDay}}: {{.Left}} min left on the shared budget.</p>
-{{template "grant" .Grant}}
-<p>
-<button type="button" data-opens="minutes-{{.ID}}">Add minutes…</button>
-<button type="button" class="quiet" data-opens="unlock-{{.ID}}">Unlock…</button>
-</p>
-{{template "minutes-dialog" .Grant}}
-{{template "unlock-dialog" .Grant}}
+<div class="child-time">{{template "child-time" .Overview}}</div>
+{{template "child-lines" .Overview}}
+<div class="child-actions">
+{{template "child-actions" .Overview.Grant}}
+<button type="button" class="quiet" data-opens="lock-{{.ID}}">Lock now…</button>
+<button type="button" class="quiet" data-opens="logout-{{.ID}}">Log out all sessions…</button>
+{{template "lock-dialogs" .Overview.Grant}}
+</div>
 </section>
-
+{{if .Errors}}<div class="error-container problems" role="alert"><p>Not saved:</p><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<nav class="tabs" aria-label="Pages of {{.Name}}">
+<a href="/children/{{.ID}}"{{if eq .Tab "statistics"}} aria-current="page"{{end}}>Statistics</a>
+<a href="/children/{{.ID}}/rules"{{if eq .Tab "rules"}} aria-current="page"{{end}}>Rules</a>
+</nav>
+{{if eq .Tab "statistics"}}
 {{if .Overtime}}
 <section>
 <h2>After the time was up</h2>
@@ -28,7 +26,6 @@
 {{end}}</ul>
 </section>
 {{end}}
-{{else if eq .Tab "statistics"}}
 <section>
 <h2>Statistics</h2>
 {{if .Statistics}}

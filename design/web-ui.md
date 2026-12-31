@@ -26,12 +26,17 @@ child out).
   in a stable order (requests never reorder the cards): time left as a ring and number, used / today's
   budget, separate own-budget logins as their own rows, the active grant ("Unlocked until 19:15 ·
   counts · End…"), computers reported within 2 minutes, use after time was up when above 0.
-  Visible actions: **Add minutes**, **Unlock…**; the ⋮ menu: Edit rules, Lock now…, Log out all
-  sessions…. "Add child" sits below the cards.
-- **Child page, three tabs** (real links, `aria-current`): **Today** (as the card, plus devices and
-  recent overtime), **Rules** (weekly editor, reset, warnings, grace, logout policy),
-  **Statistics** (the existing graphs with a data table each, range 7d/30d/90d/1y, collection
-  setting).
+  Visible actions: **Add minutes**, **Unlock…**; the ⋮ menu: Lock now…, Log out all sessions….
+  The name and the ring with its numbers are links to the child's profile. "Add child" sits below
+  the cards.
+- **Child profile** (`/children/<id>`, T25, 2026-12-31): clicking a child opens the statistics
+  first, then the tabs that change rules. A header, the same on every tab, shows today's state as
+  the overview card does (the same template parts: ring, state, own budgets, the active grant with
+  End…, computers reported lately, admin warnings), the open request, and **all four actions as
+  buttons, never in a menu**: Add minutes…, Unlock…, Lock now…, Log out all sessions…. Below it two
+  tabs (real links, `aria-current`): **Statistics** (default; the graphs with a data table each,
+  range 7d/30d/90d/1y, the collection setting, and the list "After the time was up") and **Rules**
+  (weekly editor, reset, warnings, grace, logout policy).
 - **Computers:** add computer (the one-time token page stays), link logins, own budgets, admin
   warnings; ⋮ per computer: Link login, Remove computer…; per login: Unlink….
 - **Settings:** retention, theme, notifications on this device, sign out.
@@ -89,7 +94,8 @@ Charts keep their non-colour patterns.
    24:00, copy day. **Done (T23):**
    - The tabs are real links: `/children/<id>` (Today, and the push URL `?approve=`),
      `/children/<id>/rules`, `/children/<id>/statistics` (`?range=`). The old `?range=` on Today is
-     sent on to Statistics. Only Statistics draws the charts and has the on/off setting. A refused
+     sent on to Statistics. (T25 then dropped Today: Statistics is `/children/<id>` with `?range=`,
+     `/children/<id>/statistics` answers 303 to it, and what Today showed is the profile header.) Only Statistics draws the charts and has the on/off setting. A refused
      POST shows the tab it came from; a saved one returns there.
    - The rules form posts per day `budget-N`, `allowed-mode-N` (`all` or `selected`), and windows as
      two lists of the same length, `allowed-start-N`/`allowed-end-N` and `denied-start-N`/

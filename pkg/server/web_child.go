@@ -24,16 +24,15 @@ var weekdayOrder = []time.Weekday{
 	time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday, time.Sunday,
 }
 
-// The tabs of the child page, as the last part of their path.
+// The tabs of the child's profile. Statistics is the profile's own address, Rules adds its name.
 const (
-	tabToday      = "today"
-	tabRules      = "rules"
 	tabStatistics = "statistics"
+	tabRules      = "rules"
 )
 
-// childTabPath is the address of a tab of the child page: Today is the child's own address.
+// childTabPath is the address of a tab of the child's profile.
 func childTabPath(id int64, tab string) string {
-	if tab == tabToday {
+	if tab == tabStatistics {
 		return fmt.Sprintf("/children/%d", id)
 	}
 	return fmt.Sprintf("/children/%d/%s", id, tab)
@@ -41,17 +40,17 @@ func childTabPath(id int64, tab string) string {
 
 type childPage struct {
 	page
-	// Tab is the tab shown: today, rules or statistics.
+	// Tab is the tab shown: statistics or rules.
 	Tab string
 	// Zone is the server's time zone, which every time of the rules is in.
 	Zone      string
 	ID        int64
 	Name      string
 	BudgetDay string
-	Left      int
+	// Overview is the state of the child today, which every tab shows above its content.
+	Overview childOverview
 	// Overtime lists the days of the last week with use after the time was up, newest first.
 	Overtime []overtimeDay
-	Grant    grantControls
 	// Statistics is whether history is kept for this child.
 	Statistics bool
 	// Graphs is the drawn history, only set where the page shows it.
@@ -245,8 +244,18 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 	return form, problems
 }
 
-func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csrf, tab string) (childPage, error) {
-	input, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, w.now())
+// newChildPage makes the profile of the child with its tab; the statistics tab draws the history
+// of the range chosen.
+func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csrf, tab string, chosen statsRange) (childPage, error) {
+	facts, err := w.overviewFactsOf(tx)
+	if err != nil {
+		return childPage{}, err
+	}
+	overview, err := w.overviewOf(tx, csrf, child, facts)
+	if err != nil {
+		return childPage{}, err
+	}
+	_, status, err := budgetStatus(tx, child, store.Login{ChildID: child.ID}, w.location, facts.now)
 	if err != nil {
 		return childPage{}, err
 	}
@@ -266,44 +275,49 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 	if err != nil {
 		return childPage{}, err
 	}
-	grant, err := w.grantControlsFor(tx, csrf, child, input, status, unlockMinutes)
-	if err != nil {
-		return childPage{}, err
-	}
-	return childPage{
+	data := childPage{
 		page:       w.loggedInPage(r, "overview", child.Name, csrf),
 		Tab:        tab,
 		Zone:       w.location.String(),
 		ID:         child.ID,
 		Name:       child.Name,
 		BudgetDay:  status.BudgetDay,
-		Left:       status.MinutesLeft,
+		Overview:   overview,
 		Overtime:   overtimeDays,
-		Grant:      grant,
 		Statistics: child.Statistics,
 		Request:    request,
 		Form:       formOfChild(child),
-	}, nil
+	}
+	if tab == tabStatistics && child.Statistics {
+		data.Graphs, err = w.newStatsView(tx, child, today, chosen)
+	}
+	return data, err
 }
 
-// showChildTab shows one tab of the child page. A push notification and the overview lead to the
-// review of a request at the address of Today, and the statistics used to be there too: their
-// range switch is sent on.
+// redirectToProfile sends the old address of the statistics to the profile, which shows them now.
+func redirectToProfile(rw http.ResponseWriter, r *http.Request, _ string) {
+	id, ok := pathID(rw, r)
+	if !ok {
+		return
+	}
+	target := childTabPath(id, tabStatistics)
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	http.Redirect(rw, r, target, http.StatusSeeOther)
+}
+
+// showChildTab shows one tab of the child's profile. A push notification leads to the review of a
+// request at the profile's own address.
 func (w *Web) showChildTab(tab string) func(rw http.ResponseWriter, r *http.Request, csrf string) {
 	return func(rw http.ResponseWriter, r *http.Request, csrf string) {
 		id, ok := pathID(rw, r)
 		if !ok {
 			return
 		}
-		if tab == tabToday {
-			if requestID := r.URL.Query().Get("approve"); requestID != "" {
-				w.showReview(rw, r, csrf, id, requestID)
-				return
-			}
-			if r.URL.Query().Has("range") {
-				http.Redirect(rw, r, childTabPath(id, tabStatistics)+"?"+r.URL.RawQuery, http.StatusSeeOther)
-				return
-			}
+		if requestID := r.URL.Query().Get("approve"); tab == tabStatistics && requestID != "" {
+			w.showReview(rw, r, csrf, id, requestID)
+			return
 		}
 		chosen, ok := statsRangeNamed(r.URL.Query().Get("range"))
 		if !ok {
@@ -316,17 +330,7 @@ func (w *Web) showChildTab(tab string) func(rw http.ResponseWriter, r *http.Requ
 			if err != nil {
 				return err
 			}
-			if data, err = w.newChildPage(tx, r, child, csrf, tab); err != nil {
-				return err
-			}
-			if tab != tabStatistics || !child.Statistics {
-				return nil
-			}
-			today, err := time.Parse(time.DateOnly, data.BudgetDay)
-			if err != nil {
-				return err
-			}
-			data.Graphs, err = w.newStatsView(tx, child, today, chosen)
+			data, err = w.newChildPage(tx, r, child, csrf, tab, chosen)
 			return err
 		})
 		if err != nil {
@@ -352,7 +356,8 @@ func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf, tab str
 		if err != nil {
 			return err
 		}
-		if data, err = w.newChildPage(tx, r, child, csrf, tab); err != nil {
+		chosen, _ := statsRangeNamed("")
+		if data, err = w.newChildPage(tx, r, child, csrf, tab, chosen); err != nil {
 			return err
 		}
 		problems, err = change(tx, &child, &data)
@@ -391,7 +396,7 @@ func (w *Web) editChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 }
 
 func (w *Web) addMinutes(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabStatistics, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		minutes, err := parseMinutes(r.PostFormValue("minutes"), minutesPerDay)
 		if err != nil || minutes == 0 {
 			return []string{"Add minutes: want a whole number of minutes from 1 to " + strconv.Itoa(minutesPerDay)}, nil
@@ -517,7 +522,7 @@ const unlockMinutes = 60
 var grantSpans = map[string]time.Duration{"15": 15 * time.Minute, "30": 30 * time.Minute, "60": time.Hour, "120": 2 * time.Hour, "180": 3 * time.Hour}
 
 func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabStatistics, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		now := w.now()
 		grant := rules.Grant{Counts: r.PostFormValue("counts") != ""}
 		span := r.PostFormValue("span")
@@ -554,7 +559,7 @@ func (w *Web) grantChild(rw http.ResponseWriter, r *http.Request, csrf string) {
 }
 
 func (w *Web) endGrant(rw http.ResponseWriter, r *http.Request, csrf string) {
-	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabStatistics, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		data.Done = fmt.Sprintf("Ended %s's unlock", child.Name)
 		return nil, tx.EndGrant(child.ID, w.now())
 	})
@@ -591,7 +596,7 @@ func (w *Web) commandChild(rw http.ResponseWriter, r *http.Request, csrf string)
 		http.Error(rw, "unknown command", http.StatusBadRequest)
 		return
 	}
-	w.changeChild(rw, r, csrf, tabToday, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
+	w.changeChild(rw, r, csrf, tabStatistics, func(tx *store.Tx, child *store.Child, data *childPage) ([]string, error) {
 		// Never "locked": a command only reaches the computer when it next checks in.
 		data.Done = fmt.Sprintf("%s queued for %s; delivered when the computer next checks in", strings.ToUpper(name[:1])+name[1:], child.Name)
 		return nil, tx.AddCommand(child.ID, command)

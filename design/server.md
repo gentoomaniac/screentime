@@ -14,9 +14,9 @@ parents, and the Connect API for the clients.
   the current budget day (reports of a client whose clock is ahead) are never shown.
   It only shows; nothing is locked harder because of it.
 - Add minutes for today: a dialog (15, 30, 60 min presets and a number field).
-- Lock now / log out all sessions: in the child's ⋮ menu (with Edit rules), each behind a confirmation
-  dialog.
-- Unlock for a time span (grants, `design/rules.md`): a dialog on the overview and the child's page
+- Lock now / log out all sessions: in the overview card's ⋮ menu and as buttons on the child's profile, each
+  behind a confirmation dialog.
+- Unlock for a time span (grants, `design/rules.md`): a dialog on the overview and the child's profile
   with the six spans (15 min, 30 min, 1 hour, 2 hours, 3 hours, rest of the day; 1 hour chosen) and a
   "counts toward the limit" checkbox that is **checked by default**: forgetting it costs the child
   budget, not the parent's limits. It says what counting means, when the grant would end (the server

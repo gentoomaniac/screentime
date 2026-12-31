@@ -274,6 +274,9 @@ legend { padding: 0 .5rem; color: var(--on-surface-variant); font-size: .875rem;
 .card-head h2 { margin: 0; }
 .child-card h2 a { color: inherit; text-decoration: none; }
 .child-time { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: .5rem 0; }
+a.child-time { color: inherit; text-decoration: none; border-radius: 1rem; }
+a.child-time:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.profile-head { margin-bottom: 1rem; }
 .ring { inline-size: 6.5rem; block-size: 6.5rem; flex: none; }
 .ring .track { fill: none; stroke: var(--surface-variant); stroke-width: 9; }
 .ring .progress { fill: none; stroke: var(--primary); stroke-width: 9; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }

@@ -18,36 +18,10 @@
 {{range .Children}}
 <article class="child-card" aria-labelledby="child-{{.ID}}">
 <header class="card-head"><h2 id="child-{{.ID}}"><a href="/children/{{.ID}}">{{.Name}}</a></h2>{{template "child-menu" .Grant}}</header>
-<div class="child-time">
-<svg class="ring ring-{{.State}}" viewBox="0 0 100 100" role="img" aria-label="{{.Left}} minutes left">
-<circle class="track" cx="50" cy="50" r="42"/>
-{{if ne .RingFill "0.0"}}<circle class="progress" cx="50" cy="50" r="42" stroke-dasharray="{{.RingFill}} 264"/>{{end}}
-<text class="left" x="50" y="55">{{.Left}}</text>
-<text class="unit" x="50" y="72">min left</text>
-</svg>
-<div>
-{{if .StateText}}<p class="state state-{{.State}}">{{template "icon" .StateIcon}} {{.StateText}}</p>{{end}}
-<p>{{.Used}} of {{.Budget}} min used today</p>
-{{if .Overtime}}<p class="warning">Used {{.Overtime}} min after time was up</p>{{end}}
-</div>
-</div>
-<ul class="child-lines">
-{{range .OwnLogins}}<li>{{template "icon" "person_add"}}<span>{{.Computer}} (uid {{.UID}}) has its own budget: {{.Left}} min left ({{.Used}} of {{.Budget}} used)</span></li>
-{{end}}
-{{with .Grant}}{{if .Until}}<li>{{template "icon" "lock_open"}}<span>Unlocked until {{.Until}} · {{if .Counts}}counts toward the limit{{else}}doesn't count toward the limit{{end}}</span>
-<button type="button" class="text" data-opens="end-grant-{{.ChildID}}">End…</button>{{template "end-grant" .}}</li>{{end}}{{end}}
-{{range .Reporting}}<li>{{template "icon" "computer"}}<span>{{.Name}} · reported {{.Ago}}</span></li>
-{{end}}
-{{range .Admins}}<li class="warning">{{template "icon" "warning"}}<span>{{.}} has admin rights: can get around the limits</span></li>
-{{end}}
-{{if not .Linked}}<li class="muted">No computers linked yet.</li>
-{{else if .LastSeen}}<li class="muted">{{template "icon" "schedule"}}<span>{{.LastSeen}}</span></li>{{end}}
-</ul>
+<a class="child-time" href="/children/{{.ID}}" aria-label="{{.Name}}'s profile">{{template "child-time" .}}</a>
+{{template "child-lines" .}}
 <div class="child-actions">
-<button type="button" data-opens="minutes-{{.ID}}">Add minutes…</button>
-<button type="button" class="quiet" data-opens="unlock-{{.ID}}">Unlock…</button>
-{{template "minutes-dialog" .Grant}}
-{{template "unlock-dialog" .Grant}}
+{{template "child-actions" .Grant}}
 </div>
 </article>
 {{else}}

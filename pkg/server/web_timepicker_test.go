@@ -52,7 +52,7 @@ func TestThePickerIsOutsideTheFormSoItsFieldsAreNotPosted(t *testing.T) {
 			t.Errorf("the picker lacks %q:\n%s", want, picker)
 		}
 	}
-	for _, other := range []string{e.childPath(), e.statisticsPath()} {
+	for _, other := range []string{e.childPath()} {
 		if strings.Contains(e.get(other).Body.String(), `id="time-picker"`) {
 			t.Errorf("%s has the picker, which only the rules need", other)
 		}

@@ -84,7 +84,7 @@ func TestTurningStatisticsOffKeepsOnlyWhatTheLimitsNeed(t *testing.T) {
 	want.Children[0].Statistics = false
 	want.GrantHistory["Anna"] = want.GrantHistory["Anna"][1:] // the old grant goes
 
-	wantRedirect(t, e.post(e.statisticsPath(), url.Values{"statistics": {"off"}}), e.statisticsPath())
+	wantRedirect(t, e.post(e.statisticsPath(), url.Values{"statistics": {"off"}}), e.childPath())
 
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
 		t.Errorf("store after turning statistics off (-want +got):\n%s", diff)
@@ -103,7 +103,7 @@ func TestTurningStatisticsOnAgainRestoresNothing(t *testing.T) {
 	want := e.dump()
 	want.Children[0].Statistics = true
 
-	wantRedirect(t, e.post(e.statisticsPath(), url.Values{"statistics": {"on"}}), e.statisticsPath())
+	wantRedirect(t, e.post(e.statisticsPath(), url.Values{"statistics": {"on"}}), e.childPath())
 
 	if diff := cmp.Diff(want, e.dump()); diff != "" {
 		t.Errorf("store after turning statistics on (-want +got):\n%s", diff)
@@ -151,7 +151,7 @@ func TestChildPageOffersTheOppositeOfTheCurrentSetting(t *testing.T) {
 	e := newWebEnv(t)
 	e.logIn()
 
-	page := e.get(e.statisticsPath()).Body.String()
+	page := e.get(e.childPath()).Body.String()
 	for _, want := range []string{`action="/children/1/statistics"`, `data-opens="statistics-off-1"`, `name="statistics" value="off"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the child page with statistics on lacks %q:\n%s", want, page)
@@ -159,7 +159,7 @@ func TestChildPageOffersTheOppositeOfTheCurrentSetting(t *testing.T) {
 	}
 
 	e.post(e.childPath()+"/statistics", url.Values{"statistics": {"off"}})
-	page = e.get(e.statisticsPath()).Body.String()
+	page = e.get(e.childPath()).Body.String()
 	if !strings.Contains(page, `name="statistics" value="on"`) || strings.Contains(page, `value="off"`) {
 		t.Errorf("the child page with statistics off offers the wrong button:\n%s", page)
 	}
