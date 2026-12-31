@@ -35,7 +35,7 @@ is who can put it there.
 - **Armed computers stay as they are.** The fail rules of the login check, see
   [docs/pam.md](../docs/pam.md), are unchanged: an unreachable client or unreadable or corrupt
   state file allows, a stored answer that names the user managed and out of time denies. Test mode
-  only adds one more reason to allow, and only when the stored mode says test. A state file from
+  only adds one more reason to allow, and only unless the stored mode says armed. A state file from
   before test mode that holds answers reads as armed, so an upgrade does not open anything.
   A corrupt state file is moved aside and starts empty, which has no managed user either way.
 - **A lost poll** changes nothing: the client goes on with the mode it has, so arming takes
@@ -45,6 +45,12 @@ is who can put it there.
   since, and the next poll takes it there. That is the parents' own data going back, and the page
   shows the mode truthfully; it is why the log of events (also lost back to the backup) is not
   something to base enforcement on.
+- **A server rolled back in software**, to 0.3 (before test mode): 0.3 refuses a database that the
+  migration has changed, so this means restoring a backup from before it, as above. Its answers
+  carry no mode, and a client keeps the mode it has: a computer in test mode stays in test mode, an
+  armed one stays armed, and a client without a stored mode counts as armed (the server never
+  could test). The 0.3 page can neither show nor change the mode, so a computer left in test mode
+  stays so until the server is 0.4 again.
 - **Fresh install:** test mode until the server first answers armed. Until its first answer a
   client has no limits at all, so it makes no difference.
 - **Older clients** (before 0.4) don't know test mode and enforce whatever the page says. The page
