@@ -244,9 +244,7 @@ func applyForm(r *http.Request, child *store.Child) (childForm, []string) {
 	return form, problems
 }
 
-// newChildPage makes the profile of the child with its tab; the statistics tab draws the history
-// of the range chosen.
-func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csrf, tab string, chosen statsRange) (childPage, error) {
+func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csrf, tab string) (childPage, error) {
 	facts, err := w.overviewFactsOf(tx)
 	if err != nil {
 		return childPage{}, err
@@ -288,10 +286,21 @@ func (w *Web) newChildPage(tx *store.Tx, r *http.Request, child store.Child, csr
 		Request:    request,
 		Form:       formOfChild(child),
 	}
-	if tab == tabStatistics && child.Statistics {
-		data.Graphs, err = w.newStatsView(tx, child, today, chosen)
+	return data, nil
+}
+
+// drawGraphs adds the history of the chosen range to the page, if its tab shows it. It is left to
+// the pages that are rendered: a change that redirects never needs the graphs.
+func (w *Web) drawGraphs(tx *store.Tx, child store.Child, data *childPage, chosen statsRange) error {
+	if data.Tab != tabStatistics || !child.Statistics {
+		return nil
 	}
-	return data, err
+	today, err := time.Parse(time.DateOnly, data.BudgetDay)
+	if err != nil {
+		return err
+	}
+	data.Graphs, err = w.newStatsView(tx, child, today, chosen)
+	return err
 }
 
 // redirectToProfile sends the old address of the statistics to the profile, which shows them now.
@@ -330,8 +339,10 @@ func (w *Web) showChildTab(tab string) func(rw http.ResponseWriter, r *http.Requ
 			if err != nil {
 				return err
 			}
-			data, err = w.newChildPage(tx, r, child, csrf, tab, chosen)
-			return err
+			if data, err = w.newChildPage(tx, r, child, csrf, tab); err != nil {
+				return err
+			}
+			return w.drawGraphs(tx, child, &data, chosen)
 		})
 		if err != nil {
 			w.fail(rw, r, err)
@@ -356,12 +367,14 @@ func (w *Web) changeChild(rw http.ResponseWriter, r *http.Request, csrf, tab str
 		if err != nil {
 			return err
 		}
-		chosen, _ := statsRangeNamed("")
-		if data, err = w.newChildPage(tx, r, child, csrf, tab, chosen); err != nil {
+		if data, err = w.newChildPage(tx, r, child, csrf, tab); err != nil {
 			return err
 		}
-		problems, err = change(tx, &child, &data)
-		return err
+		if problems, err = change(tx, &child, &data); err != nil || len(problems) == 0 {
+			return err
+		}
+		chosen, _ := statsRangeNamed("")
+		return w.drawGraphs(tx, child, &data, chosen)
 	})
 	if err != nil {
 		w.fail(rw, r, err)
