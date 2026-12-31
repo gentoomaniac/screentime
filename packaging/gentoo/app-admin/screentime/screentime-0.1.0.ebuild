@@ -58,7 +58,7 @@ src_install() {
 	doins -r applet/contents
 	newicon -s scalable assets/logo/logo-framed.svg screentime.svg
 
-	dodoc README.md docs/install.md docs/pam.md
+	dodoc README.md docs/install.md docs/client-setup.md docs/pam.md
 	# Not compressed, so they can be copied as they are.
 	docinto examples
 	dodoc packaging/examples/*
@@ -68,7 +68,8 @@ src_install() {
 pkg_postinst() {
 	xdg_pkg_postinst
 	elog "The Screen Time panel applet needs kde-plasma/plasma-workspace; add it with \"Add Widgets\"."
-	elog "Set up the server and the client as ${EROOT}/usr/share/doc/${PF}/install.md says."
+	elog "Set up a child's computer with ${EROOT}/usr/share/doc/${PF}/client-setup.md* (the short steps),"
+	elog "the server and the details with install.md* there."
 	elog "The PAM login check is a manual step: read ${EROOT}/usr/share/doc/${PF}/pam.md*"
 	elog "(it is compressed) before editing /etc/pam.d, and take the PAM lines out BEFORE you unmerge this"
 	elog "package: with the binary gone, the check fails and the children can't log in."

@@ -1,5 +1,6 @@
 post_install() {
-  echo "==> screentime: read /usr/share/doc/screentime/install.md to set up the server and the client."
+  echo "==> screentime: set up a child's computer with /usr/share/doc/screentime/client-setup.md (the short steps),"
+  echo "==>   the server and the details with /usr/share/doc/screentime/install.md."
   echo "==> The PAM login check is a manual step: /usr/share/doc/screentime/pam.md. Read it before"
   echo "==> editing /etc/pam.d."
 }

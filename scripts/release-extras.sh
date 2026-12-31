@@ -14,7 +14,7 @@ trap 'rm -rf "$stage"' EXIT
 
 mkdir -p "$stage/$name"
 cp -r packaging/systemd packaging/examples "$stage/$name/"
-cp README.md docs/install.md docs/pam.md "$stage/$name/"
+cp README.md docs/install.md docs/client-setup.md docs/pam.md "$stage/$name/"
 cp assets/logo/*.svg "$stage/$name/"
 
 tar -C "$stage" --sort=name --owner=0 --group=0 --numeric-owner -czf "$outdir/$name.tar.gz" "$name"

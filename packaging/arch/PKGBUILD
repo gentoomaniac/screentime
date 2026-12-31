@@ -41,6 +41,6 @@ package() {
   install -Dm644 assets/logo/logo-framed.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/screentime.svg"
 
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/examples" packaging/examples/*
-  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/install.md docs/pam.md
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/install.md docs/client-setup.md docs/pam.md
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
